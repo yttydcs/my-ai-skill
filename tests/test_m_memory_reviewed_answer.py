@@ -191,6 +191,30 @@ def test_transport_requires_executed_receipt_and_accepts_pi_stream_redirection(s
     assert model.usage[0]['calls']==1
 
 
+def test_transport_navigation_schema_uses_only_observed_identity_and_byte_continuation():
+    model=qa.PiModel({'command':['pi'],'provider':'selected','model':'selected'})
+    payload={'source_spans':{'s1':{'object_id':'o','revision':'r','next_start_byte':7291,'reader_link_targets':['rules/export.md']}},'source_links':{'l1':'rules/export.md'},
+             'frozen_targets':[{'id':'q1','quote':QUESTION}],'max_read_batch':1}
+    with patch.object(qa.subprocess,'run',return_value=transport_result()) as run:
+        model('reader',payload,10)
+    env=run.call_args.kwargs['env']
+    assert json.loads(env['MEMORY_ANSWER_SOURCES'])==[['s1',['start','next']]]
+    assert json.loads(env['MEMORY_ANSWER_LINKS'])==['l1']
+    assert json.loads(env['MEMORY_ANSWER_TARGETS'])==['q1'] and env['MEMORY_ANSWER_BATCH']=='1'
+
+
+def test_transport_offers_only_unread_source_parts_and_stable_claim_refs():
+    model=qa.PiModel({'command':['pi'],'provider':'selected','model':'selected'})
+    payload={'source_spans':{'s1':{'object_id':'o','revision':'r'},
+                            's2':{'object_id':'o','revision':'r','start_byte':0,'next_start_byte':400},
+                            's3':{'object_id':'o','revision':'r','start_byte':400,'next_start_byte':800}},
+             'claims':[{'claim_ref':'c0','type':'supported'}]}
+    with patch.object(qa.subprocess,'run',return_value=transport_result()) as run:model('reviewer',payload,10)
+    env=run.call_args.kwargs['env']
+    assert json.loads(env['MEMORY_ANSWER_SOURCES'])==[['s3',['next']]]
+    assert json.loads(env['MEMORY_ANSWER_CLAIMS'])==['c0']
+
+
 @pytest.mark.parametrize('exit_code,receipt',[(0,True),(73,False),(-1,False)])
 def test_transport_failure_is_not_accepted_or_hidden_in_usage(exit_code,receipt):
     model = qa.PiModel({'command':['pi'],'provider':'selected','model':'selected'})
@@ -338,13 +362,279 @@ def test_configuration_answer_needs_no_service_probe():
     assert result['status']=='approved' and result['service_requests']==0 and result['provider_calls']==2
 
 
-@pytest.mark.parametrize('read_request',[{'operation':'search','query':'reassurance'}, {'operation':'capabilities'},
-    {'operation':'sections','object_id':'object','revision':'revision','offset':0}])
+@pytest.mark.parametrize('read_request',[{'operation':'search','query':'reassurance'}, {'operation':'capabilities'}])
 def test_reader_cannot_execute_an_unreviewed_followup(read_request):
     again = {'action':'read','requests':[read_request]}
-    result = qa.ReviewedAnswer(QUESTION,Backend(),Model([READ,again])).run()
-    assert result['status']=='failed' and result['service_requests']==1
-    assert 'reviewer authorization' in result['error']
+    model=Model([READ,again,ANSWER,APPROVE])
+    result = qa.ReviewedAnswer(QUESTION,Backend(),model).run()
+    assert result['status']=='approved' and result['service_requests']==1
+    assert 'reviewer authorization' in model.inputs[2][1]['feedback'][0]['protocol_error']
+
+
+def test_observed_source_navigation_precedes_answer_review_without_an_extra_audit():
+    response = {'results':[{'object_id':'object','revision':'revision','snippet':'Daily exports also include corrections.'}]}
+    backend = Backend([response,response])
+    nav = {'action':'read','requests':[{'operation':'object_chunk','object_id':'object','revision':'revision'}]}
+    result = qa.ReviewedAnswer(QUESTION,backend,Model([READ,nav,ANSWER,APPROVE])).run()
+    assert result['status']=='approved' and result['provider_calls']==4 and result['service_requests']==2
+
+
+def test_failed_scope_check_cannot_be_overridden_by_approved_boolean():
+    check={'claim_index':0,'source_supported':True,'target_relevant':False,'scope_consistent':True}
+    verdict={**APPROVE,'claim_checks':[check]}
+    model=Model([READ,ANSWER,verdict,ANSWER,{**APPROVE,'claim_checks':[{**check,'target_relevant':True}]}])
+    result=qa.ReviewedAnswer(QUESTION,Backend(),model).run()
+    assert result['status']=='approved' and result['provider_calls']==5 and result['service_requests']==1
+    assert result['reviews'][0]['controller_issues']['failed_claim_checks']==[check]
+
+
+def test_oversized_navigation_batch_can_be_corrected_without_executing_it():
+    bad={'action':'read','requests':[{'operation':'object_chunk','object_id':'object','revision':'revision'}]*3}
+    model=Model([READ,bad,ANSWER,APPROVE])
+    result=qa.ReviewedAnswer(QUESTION,Backend(),model).run()
+    assert result['status']=='approved' and result['service_requests']==1
+    assert 'no reads executed' in model.inputs[2][1]['feedback'][0]['protocol_error']
+
+
+def test_relative_library_links_are_navigation_only_and_cannot_escape():
+    text = '[rule](../rules/export.md#limits) [site](https://example.com/a) [escape](../../../secret.md) [absolute](/other.md) [back](..%5Csecret.md)'
+    assert qa.observed_links('notes/topic.md',text)=={'rules/export.md'}
+    assert qa.observed_links('notes/topic.md','See `rules/export.md` and `../rules/other.md`.')=={'rules/export.md','notes/rules/export.md','rules/other.md'}
+
+
+def test_explicit_reference_root_mapping_is_not_a_guessed_project_prefix():
+    roots={'origin/manuals/':'policies/'}
+    text='See `origin/manuals/export.md` and [outside](https://example.com/a.md)'
+    assert qa.observed_links('notes/entry.md',text,roots)=={'policies/export.md'}
+    assert qa.observed_links('notes/entry.md','[escape](origin/manuals/../../../secret.md)',roots)==set()
+    assert qa.observed_links('notes/entry.md','[escape](origin/manuals/../secret.md)',roots)==set()
+    client,_=read_client()
+    client.config['reference_roots']={client.library(None):{'../invalid/':''}}
+    with pytest.raises(ValueError,match='reference roots'):qa.MemoryReads(client,target='source')
+
+
+def test_initial_category_is_caller_configuration_and_never_model_guessing():
+    client,calls=read_client()
+    backend=qa.MemoryReads(client,target='source',categories=['rules'],initial_category='rules')
+    model=Model([READ,APPROVE])
+    result=qa.ReviewedAnswer(QUESTION,backend,model).run()
+    assert result['status']=='approved' and calls[0][1]['category']=='rules'
+    assert backend.local_config()['initial_category']=='rules'
+    with pytest.raises(ValueError,match='caller-selected'):qa.MemoryReads(client,target='source',categories=['rules'],initial_category='guessed')
+    bad={**READ,'requests':[{'operation':'search','query':'export','category':'rules'}]}
+    result=qa.ReviewedAnswer(QUESTION,Backend(),Model([bad])).run()
+    assert result['status']=='failed' and result['service_requests']==0 and 'caller' in result['error']
+
+
+def test_initial_category_union_is_explicit_one_query_and_not_a_project_taxonomy():
+    client,calls=read_client()
+    def search(*args,**kwargs):
+        calls.append(kwargs)
+        return {'results':[],'metadata_any':kwargs['extra']['metadata_any']}
+    client.search=search
+    backend=qa.MemoryReads(client,target='source',categories=['alpha','beta','archive'],initial_categories=['alpha','beta'])
+    result=qa.ReviewedAnswer(QUESTION,backend,Model([READ,APPROVE])).run()
+    assert result['status']=='approved' and result['service_requests']==1
+    assert calls[0]['extra']['metadata_any']==[{'category':'alpha'},{'category':'beta'}]
+    assert calls[0]['category'] is None and backend.local_config()['initial_categories']==['alpha','beta']
+    with pytest.raises(ValueError,match='caller-selected'):qa.MemoryReads(client,target='source',categories=['alpha'],initial_categories=['other'])
+
+
+def test_query_language_is_explicit_generic_configuration_not_an_answer_default():
+    client,_=read_client()
+    assert qa.MemoryReads(client,target='source').local_config()['query_language'] is None
+    assert qa.MemoryReads(client,target='source',query_language='fr-CA').local_config()['query_language']=='fr-CA'
+    with pytest.raises(ValueError,match='language tag'):qa.MemoryReads(client,target='source',query_language='language/override')
+
+
+def test_title_ranking_is_opt_in_and_never_replaces_term_search():
+    client,calls=read_client()
+    with pytest.raises(ValueError,match='permitted BM25'):qa.MemoryReads(client,target='source',title_rerank=True)
+    client.search=lambda *args,**kwargs:calls.append(kwargs) or {'results':[],'rerank':(kwargs.get('extra') or {}).get('rerank')}
+    backend=qa.MemoryReads(client,target='source',allowed_methods=['bm25'],title_rerank=True)
+    backend.read({'operation':'search','method':'bm25','query':'orchid irrigation'})
+    backend.read({'operation':'search','method':'fts','query':'orchid'})
+    assert calls[0]['extra']=={'rerank':'title-coverage-v1'} and calls[1]['extra'] is None
+    assert backend.local_config()['document_rerank']=='title-coverage-v1'
+
+
+def test_source_and_link_handles_resolve_actual_identity_without_model_transcription():
+    flow=prepared()
+    flow.backend.responses.append({'results':[{'object_id':'object','revision':'revision','snippet':'Daily export includes corrections.'}]})
+    flow.fetch({'operation':'read_source','source_ref':'s1'})
+    assert flow.trace[-1]['request']=={'operation':'object_chunk','object_id':'object','revision':'revision','start_byte':0}
+    flow.fetch({'operation':'read_source','source_ref':'s1','part':'start'})
+    assert flow.backend.requests==2  # same canonical request reuses task evidence
+    with pytest.raises(ValueError,match='actual continuation'):flow.fetch({'operation':'read_source','source_ref':'s1','part':'next'})
+    with pytest.raises(ValueError,match='actual source ref'):flow.fetch({'operation':'read_source','source_ref':'invented'})
+    with pytest.raises(ValueError,match='actual link ref'):flow.fetch({'operation':'follow_link','link_ref':'invented'})
+
+
+def test_processed_link_is_removed_from_navigation_without_losing_its_evidence():
+    flow=prepared();flow.link_refs={'l1':'rules/export.md'}
+    assert flow.model_view()['source_links']=={'l1':'rules/export.md'}
+    flow.backend.responses.append({'method':'exact','truncated':False,'results':[]})
+    flow.fetch({'operation':'follow_link','link_ref':'l1'})
+    assert flow.model_view()['source_links']=={}
+    assert flow.model_view()['observations'][-1]['response']['results']==[]
+    assert flow.model_view()['source_spans']['s1']['snippet']
+
+
+def test_model_budget_counts_internal_provider_completions_and_passes_remaining_budget():
+    class Repairs(Model):
+        def __call__(self,*args):
+            reply=super().__call__(*args)
+            self.usage[-1]['calls']=3
+            return reply
+    model=Repairs([READ])
+    result=qa.ReviewedAnswer(QUESTION,Backend(),model,limits=qa.Limits(model_calls=3)).run()
+    assert result['status']=='failed' and result['provider_calls']==3 and result['model_invocations']==1
+    assert 'model budget' in result['error'] and model.inputs[0][1]['remaining_model_calls']==3
+
+
+def test_scope_anchor_is_verbatim_user_context_and_not_a_source_fact():
+    read={**READ,'targets':[{**READ['targets'][0],'context_quote':'daily readings'}]}
+    model=Model([read,ANSWER,APPROVE])
+    result=qa.ReviewedAnswer(QUESTION,Backend(),model).run()
+    assert result['status']=='approved'
+    assert model.inputs[1][1]['frozen_targets']==[{'id':'q1','quote':QUESTION,'context_quote':'daily readings','request_context':QUESTION}]
+    read={**read,'targets':[{**read['targets'][0],'context_quote':'not in the user request'}]}
+    result=qa.ReviewedAnswer(QUESTION,Backend(),Model([read])).run()
+    assert result['status']=='failed' and result['service_requests']==0
+
+
+def test_material_omission_blocks_approval_even_when_written_claim_is_supported():
+    check={'q1':{'complete':False,'missing_conditions':['Export applies only to retained readings.']}}
+    corrected={'action':'answer','claims':[{**CLAIM,'text':'Retained daily readings can be exported.'}]}
+    model=Model([READ,ANSWER,{**APPROVE,'target_checks':check},corrected,
+                 {**APPROVE,'target_checks':{'q1':{'complete':True,'missing_conditions':[]}}}])
+    result=qa.ReviewedAnswer(QUESTION,Backend(),model).run()
+    assert result['status']=='approved' and result['provider_calls']==5 and result['service_requests']==1
+    assert result['reviews'][0]['controller_issues']['incomplete_targets']==check
+
+
+def test_dependent_clause_retains_original_preceding_action_even_with_broad_planner_anchor():
+    flow=prepared()
+    flow.question='Under the export contract, can guests export readings? What checks apply? Can retention change?'
+    flow.targets=[{'id':'q1','quote':'What checks apply?','context_quote':'export contract'}]
+    target=flow.factual_targets()[0]
+    assert target['request_context']=='Under the export contract, can guests export readings? What checks apply?'
+    assert 'retention' not in target['request_context']
+
+
+def test_opt_in_source_gap_read_acquires_observed_original_before_first_reader():
+    hit={'object_id':'object','revision':'revision','snippet':'Export contract overview.'}
+    backend=Backend([{'results':[hit]},{'results':[{**hit,'snippet':'Retained daily readings may be exported.'}]}])
+    backend.source_gap_read=True
+    answer={'action':'answer','claims':[{**CLAIM,'text':'Retained daily readings may be exported.','support':[{'evidence':'s2'}]}]}
+    model=Model([READ,answer,APPROVE])
+    result=qa.ReviewedAnswer(QUESTION,backend,model).run()
+    assert result['status']=='approved' and result['provider_calls']==3 and result['service_requests']==2
+    assert result['automatic_source_gap_reads']==1 and result['trace'][-1]['request']['operation']=='object_chunk'
+    assert [role for role,_ in model.inputs]==['planner','reader','reviewer']
+
+
+@pytest.mark.parametrize('mode',['unverified','supported'])
+def test_source_gap_guard_resolves_actual_claim_references_and_skips_acquired_source(mode):
+    flow=prepared();flow.backend.source_gap_read=True
+    claim={'type':'unverified','target':'q1','evidence':['r1']} if mode=='unverified' else {**CLAIM,'support':[{'evidence':'s1'}]}
+    gap=flow.source_gap_candidate([claim])
+    assert gap=={'operation':'object_chunk','object_id':'object','revision':'revision','start_byte':0}
+    flow.backend.responses.append({'results':[{'object_id':'object','revision':'revision','snippet':'Original source.'}]})
+    flow.fetch(gap)
+    assert flow.source_gap_candidate([claim]) is None
+
+
+def test_source_gap_read_does_not_add_requests_to_successful_empty_discovery():
+    backend=Backend([{'results':[]}]);backend.source_gap_read=True
+    model=Model([READ,APPROVE])
+    result=qa.ReviewedAnswer(QUESTION,backend,model).run()
+    assert result['status']=='approved' and result['service_requests']==1 and result['provider_calls']==2
+    assert result['automatic_source_gap_reads']==0
+
+
+def test_source_gap_read_respects_existing_request_budget():
+    client,calls=read_client()
+    hit={'object_id':'44444444-4444-4444-8444-444444444444','revision':'55555555-5555-4555-8555-555555555555','snippet':'Daily readings can be exported.'}
+    client.search=lambda *args,**kwargs:calls.append('search') or {'results':[hit]}
+    client.request=lambda *args,**kwargs:calls.append('unexpected read')
+    limits=qa.Limits(service_requests=1)
+    backend=qa.MemoryReads(client,target='source',source_gap_read=True,limits=limits)
+    model=Model([READ,ANSWER,APPROVE])
+    result=qa.ReviewedAnswer(QUESTION,backend,model,limits=limits).run()
+    assert result['status']=='approved' and result['service_requests']==1
+    assert result['retrieval_closed'] and result['automatic_source_gap_reads']==0
+    assert calls==['search']
+
+
+@pytest.mark.parametrize('truncated,count,expected',[(False,1,3),(True,1,2),(False,2,2)])
+def test_follow_link_acquires_only_one_unambiguous_complete_lookup_result(truncated,count,expected):
+    flow=prepared();flow.link_refs={'l1':'rules/export.md'}
+    hit={'object_id':'export','revision':'r','title':'rules/export.md','snippet':'Export rules'}
+    flow.backend.responses.extend([{'method':'exact','truncated':truncated,'results':[dict(hit) for _ in range(count)]},
+                                   {'results':[{**hit,'snippet':'Full export rule','start_byte':0,'end_byte':16,'next_start_byte':None}]}])
+    flow.fetch({'operation':'follow_link','link_ref':'l1'})
+    assert flow.backend.requests==expected
+    if expected==3:
+        assert flow.trace[-1]['request']=={'operation':'object_chunk','object_id':'export','revision':'r','start_byte':0}
+        flow.fetch({'operation':'follow_link','link_ref':'l1'})
+        assert flow.backend.requests==3
+
+
+def test_first_discovery_query_count_is_explicit_and_metadata_does_not_consume_it():
+    two={**READ,'requests':[{'operation':'search','query':'daily export'},{'operation':'search','query':'weekly import'}]}
+    result=qa.ReviewedAnswer(QUESTION,Backend(),Model([two])).run()
+    assert result['status']=='failed' and result['service_requests']==0 and 'query budget' in result['error']
+    hit={'results':[{'object_id':'object','revision':'revision','snippet':'Daily export is available.'}]}
+    result=qa.ReviewedAnswer(QUESTION,Backend([hit,hit]),Model([two,ANSWER,APPROVE]),limits=qa.Limits(initial_queries=2)).run()
+    assert result['status']=='approved' and result['service_requests']==2
+
+
+def test_title_navigation_requires_permission_observation_and_ready_index():
+    client,calls=read_client()
+    library=client.library(None)
+    cfg={'method':'exact','library_id':library,'effective_state':'ready','effective_target':'both','revision':'33333333-3333-4333-8333-333333333333'}
+    client.request=lambda *args,**kwargs: calls.append(('config',args)) or [cfg]
+    client.lookup_title=lambda title,**kwargs: calls.append(('lookup',kwargs)) or {'method':'exact','results':[{'library_id':library,'object_id':'o','revision':'r','title':title,'snippet':'Full export rule'}]}
+    request={'operation':'lookup_title','title':'rules/export.md'}
+    backend=qa.MemoryReads(client,target='source',allow_title_lookup=True)
+    with pytest.raises(ValueError,match='observed link'):backend.read(request)
+    backend.link_targets.add(request['title'])
+    result=backend.read(request)
+    assert backend.requests==2 and backend.seen['o']=='r'
+    assert result['results'][0]['title']==request['title']
+    backend.read(request)
+    assert backend.requests==3  # config discovery is task-local, not repeated
+    restricted=qa.MemoryReads(client,target='source')
+    restricted.link_targets.add(request['title'])
+    with pytest.raises(ValueError,match='explicit permission'):restricted.read(request)
+    cfg['effective_state']='unavailable'
+    cold=qa.MemoryReads(client,target='source',allow_title_lookup=True)
+    cold.link_targets.add(request['title'])
+    with pytest.raises(ValueError,match='no fallback'):cold.read(request)
+    assert cold.requests==1
+
+
+def test_chunk_checks_revision_utf8_bounds_and_actual_continuation():
+    client,calls=read_client()
+    oid='22222222-2222-4222-8222-222222222222'
+    rev='33333333-3333-4333-8333-333333333333'
+    raw={'object_id':oid,'revision':rev,'start_byte':0,'end_byte':3,'total_bytes':4,'next_start_byte':3,'chunk':'界'}
+    client.request=lambda *args,**kwargs:calls.append(kwargs) or dict(raw)
+    backend=qa.MemoryReads(client,target='source')
+    request={'operation':'object_chunk','object_id':oid,'revision':rev}
+    with pytest.raises(ValueError,match='observed'):backend.read(request)
+    backend.seen[oid]=rev
+    first=backend.read(request)
+    assert first['results'][0]['content_scope']=='object_chunk'
+    with pytest.raises(ValueError,match='continuation'):backend.read({**request,'start_byte':2})
+    raw.update(start_byte=3,end_byte=4,next_start_byte=None,chunk='x')
+    backend.read({**request,'start_byte':3})
+    raw['revision']='changed'
+    with pytest.raises(ValueError,match='revision/identity changed'):backend.read(request)
+    assert backend.requests==3
+    raw.update(revision=rev,start_byte=0,end_byte=2,chunk='界')
+    with pytest.raises(ValueError,match='UTF-8'):backend.read(request)
 
 
 def test_reviewer_can_approve_finite_unknown_without_executing_proposal():
@@ -492,7 +782,7 @@ def test_planner_scope_flags_are_not_given_authority_in_later_model_turns():
     result = qa.ReviewedAnswer(QUESTION,Backend(),model).run()
     assert result['status']=='approved'
     for role,payload in model.inputs[1:]:
-        assert payload['frozen_targets']==[{'id':'q1','quote':QUESTION}]
+        assert payload['frozen_targets']==[{'id':'q1','quote':QUESTION,'request_context':QUESTION}]
 
 
 def test_independent_live_audit_prevents_approving_documents_as_current_runtime():

@@ -11,7 +11,7 @@ from uuid import UUID, uuid5
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "skills/m-memory/scripts/memory_client.py"
+SCRIPT = Path(os.environ.get("M_MEMORY_CLIENT_TEST_SCRIPT", ROOT / "skills/m-memory/scripts/memory_client.py"))
 CONTEXT = ROOT / "skills/m-context/scripts/context_loader.py"
 spec = importlib.util.spec_from_file_location("memory_client", SCRIPT)
 module = importlib.util.module_from_spec(spec)
@@ -381,3 +381,54 @@ def test_malformed_binding_is_an_explicit_error(tmp_path, value):
     path.write_text(json.dumps(value), encoding="utf-8")
     with pytest.raises(module.MemoryError, match="invalid or unreadable"):
         module.MemoryClient(path)
+
+
+def test_title_lookup_is_fixed_read_only_scoped_and_revision_bound(service):
+    client, _, calls, path, _ = service
+    path.write_text(json.dumps({**client.config, "write_library": None}), encoding="utf-8")
+    readonly = module.MemoryClient(path)
+    readonly.lookup_title("rules/export.md", target="source", index_revision=REV)
+    method, endpoint, body = calls[0]
+    assert (method, endpoint) == ("POST", "/v1/search")
+    assert body == {"method":"exact", "query":"rules/export.md", "target":"source",
+                    "index_config_revisions":{LIB:REV}, "read_libraries":[LIB],
+                    "allowed_source_libraries":[LIB], "budget_bytes":4096, "limit":3}
+    for kwargs in ({"library":OTHER}, {"index_revision":"invalid"}, {"target":"all"}):
+        params={"target":"source", "index_revision":REV, **kwargs}
+        with pytest.raises(module.MemoryError):readonly.lookup_title("rules/export.md", **params)
+    assert len(calls)==1
+
+
+@pytest.mark.parametrize('method,suffix',[('bm25','document-search'),('fts','search')])
+def test_metadata_union_uses_distinct_read_only_endpoint_and_checks_echo(service,method,suffix):
+    client,state,calls,path,_=service
+    path.write_text(json.dumps({**client.config,'write_library':None}),encoding='utf-8')
+    client=module.MemoryClient(path)
+    selected=[{'category':'alpha'},{'category':'beta'}]
+    state['body']={'results':[],'metadata_any':selected}
+    client.search('needle',method=method,target='source',extra={'metadata_any':selected})
+    assert calls[0][0]=='POST' and calls[0][1].endswith('/scoped/'+suffix)
+    assert calls[0][2]['metadata_any']==selected and calls[0][2]['expected_index_revision']==REV
+    state['body']={'results':[]}
+    with pytest.raises(module.MemoryError,match='scope echo'):client.search('needle',extra={'metadata_any':selected})
+    state['status']=404
+    with pytest.raises(module.MemoryError):client.search('needle',extra={'metadata_any':selected})
+    assert len(calls)==3  # no legacy-route or broader-query fallback
+
+
+@pytest.mark.parametrize('conditions',[None,[],[{}],[{'a':1}]*17,{'a':1}])
+def test_invalid_metadata_alternatives_never_make_a_request(service,conditions):
+    client,_,calls,_,_=service
+    with pytest.raises(module.MemoryError,match='metadata_any'):client.search('needle',extra={'metadata_any':conditions})
+    assert not calls
+
+
+def test_explicit_title_ranking_uses_ranked_route_and_requires_matching_policy(service):
+    client,state,calls,_,_=service
+    state['body']={'results':[],'rerank':'title-coverage-v1'}
+    client.search('orchid irrigation',extra={'rerank':'title-coverage-v1'})
+    assert calls[0][1].endswith('/ranked/document-search')
+    state['body']={'results':[]}
+    with pytest.raises(module.MemoryError,match='policy echo'):client.search('orchid irrigation',extra={'rerank':'title-coverage-v1'})
+    with pytest.raises(module.MemoryError,match='document-ranking'):client.search('orchid',method='fts',extra={'rerank':'title-coverage-v1'})
+    assert len(calls)==2

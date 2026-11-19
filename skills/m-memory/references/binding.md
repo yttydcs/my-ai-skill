@@ -73,6 +73,12 @@ Supply the server's lease TTL payload, then include its token/fence/name in each
 
 The client enforces configured library/source/response-budget boundaries, disables proxy environment inheritance and redirects, verifies TLS, and never caches knowledge. An oversized response fails explicitly; narrow the read to sections or deliberately change the configured budget. A failed or lost write response can have committed: inspect current state/receipt or replay the identical still-live idempotency key, never blindly issue a fresh key. For attachments use the existing `agent-memory request --binary-file/--output` transport with the same explicit binding URL/CA/device and selected library; do not use downloaded attachments as a text knowledge mirror.
 
+For explicitly selected metadata alternatives, search stdin accepts `metadata_any` with 1..16 nonempty JSONB containment conditions. They are ORed, then ANDed with `metadata_filter`, selected libraries/target, current revisions and permissions. BM25 corpus statistics use the same filtered set. The client uses the distinct scoped/search or scoped/document-search path and checks the actual filter echo, preventing silent widening on an older service.
+
+Document search may explicitly add `rerank: "title-coverage-v1"`; this uses ranked/document-search, checks its policy echo, and prioritizes title-token coverage and specificity within at most 1000 existing method candidates. It does not build another index or run a model, and cannot repair first-stage misses. Without the option, ordinary ranking remains selected.
+
+For bounded original reads, GET objects/<uuid>/chunk starts at byte zero or its returned next_start_byte. Compare the returned object/revision with the observed identity before using the UTF-8 chunk; this endpoint has no expected_revision query guard. The reviewed helper performs these checks. Programmatic lookup_title uses exact title equality, an explicit compatible index-config revision and the selected read library; it does not enable arbitrary root endpoints or scope discovery.
+
 ## Named contexts
 
 With a service binding, m-context chooses only the requested local/global mapping. `auto` selects local when configured, otherwise global; missing context, section, TLS, or authorization errors do not fall through to another library or to files. Listing/find return one bounded page; continue only when needed using the reported offset.

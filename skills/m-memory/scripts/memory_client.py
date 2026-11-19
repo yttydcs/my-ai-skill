@@ -168,6 +168,20 @@ class MemoryClient:
         # Fixed read-only endpoint: no arbitrary root paths or library discovery.
         return self._send("GET", "/v1/capabilities")
 
+    def lookup_title(self, title, *, library=None, target, index_revision):
+        """Explicit title equality; no guessed endpoint, scope or query fallback."""
+        selected = self.library(library)
+        if not isinstance(title, str) or not title.strip() or len(title) > 300:
+            raise MemoryError("title must contain 1..300 characters")
+        if target not in {"source", "derived", "both"}:
+            raise MemoryError("explicit source/derived target required")
+        body = {"method": "exact", "query": title, "read_libraries": [selected],
+                "allowed_source_libraries": self.sources, "target": target,
+                "index_config_revisions": {selected: uuid(index_revision)},
+                "limit": 3, "budget_bytes": self.budget}
+        self._scope(body)
+        return self._send("POST", "/v1/search", body=body)
+
     def _send(self, method, path, *, body=None, params=None):
         try:
             token = self.token_path.read_text(encoding="utf-8").strip()
@@ -233,6 +247,19 @@ class MemoryClient:
             raise MemoryError("search limit must be an integer between 1 and 50")
         endpoint = "document-search" if method in {"bm25", "bm25_vector"} else "search"
         body = dict(extra or {})
+        alternatives = body.get("metadata_any")
+        if "metadata_any" in body:
+            if not isinstance(alternatives,list) or not 1<=len(alternatives)<=16 or any(not isinstance(item,dict) or not item for item in alternatives):
+                raise MemoryError("metadata_any requires 1..16 nonempty conditions")
+            # A distinct read-only route fails on older servers instead of
+            # silently ignoring an unknown filter field and widening the read.
+            endpoint = "scoped/" + endpoint
+        rerank=body.get("rerank","none")
+        if rerank not in ("none","title-coverage-v1"):
+            raise MemoryError("unsupported explicit reranking policy")
+        if rerank != "none":
+            if method not in ("bm25","bm25_vector"):raise MemoryError("title reranking requires a document-ranking method")
+            endpoint = "ranked/document-search"
         # Explicit options may add vectors/filters, but cannot replace binding identity.
         reserved = {"method", "expected_index_revision", "query", "target"}
         if reserved & body.keys():
@@ -255,12 +282,18 @@ class MemoryClient:
                 **body.get("metadata_filter", {}),
                 "category": category,
             }
-        return self.request(
+        result = self.request(
             "POST",
             f"section-indexes/{uuid(index['id'])}/{endpoint}",
             library=selected,
             body=body,
         )
+        if alternatives is not None and (not isinstance(result,dict) or
+            json.dumps(result.get("metadata_any"),sort_keys=True)!=json.dumps(alternatives,sort_keys=True)):
+            raise MemoryError("metadata scope echo mismatch; no wider result accepted")
+        if rerank != "none" and (not isinstance(result,dict) or result.get("rerank")!=rerank):
+            raise MemoryError("reranking policy echo mismatch; no alternative accepted")
+        return result
 
     def read(self, object_id, *, library=None, revision=None):
         result = self.request("GET", f"objects/{uuid(object_id)}", library=library)

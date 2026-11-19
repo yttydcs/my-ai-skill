@@ -4,49 +4,68 @@ import { Type } from "typebox";
 const object = (fields: any) => Type.Object(fields, { additionalProperties: false });
 const refs = JSON.parse(process.env.MEMORY_ANSWER_REFS || "[]");
 const reads = JSON.parse(process.env.MEMORY_ANSWER_READS || "[]");
+const sources = JSON.parse(process.env.MEMORY_ANSWER_SOURCES || "[]");
+const links = JSON.parse(process.env.MEMORY_ANSWER_LINKS || "[]");
+const targets = JSON.parse(process.env.MEMORY_ANSWER_TARGETS || "[]");
+const claims = JSON.parse(process.env.MEMORY_ANSWER_CLAIMS || "[]");
+const batch = Number(process.env.MEMORY_ANSWER_BATCH || "2");
+const initialQueries = Number(process.env.MEMORY_ANSWER_INITIAL_QUERIES || "1");
+const providerBudget = Number(process.env.MEMORY_ANSWER_PROVIDER_BUDGET || "16");
 const reference = (values: string[]) => values.length ? Type.Union(values.map(x => Type.Literal(x))) : Type.String();
+const searchFields: any = {operation:Type.Literal("search"), query:Type.String({description:process.env.MEMORY_ANSWER_ROLE === "planner" ? "Short source subject/title phrase, not a concatenation of all conditions or alternative answers." : "Concrete missing-fact query."}),
+  ...(process.env.MEMORY_ANSWER_ROLE === "planner" ? {} : {category:Type.Optional(Type.String()),categories:Type.Optional(Type.Array(Type.String(),{minItems:1,maxItems:16}))}),
+  method:Type.Optional(Type.Union([Type.Literal("bm25"),Type.Literal("fts")])),
+  limit:Type.Optional(Type.Integer({minimum:1,maximum:3})),
+  object_revisions:Type.Optional(Type.Record(Type.String(),Type.String()))};
+const navigation = sources.map(([ref, parts]: any[]) =>
+  object({ operation: Type.Literal("read_source"), source_ref: Type.Literal(ref),
+    part: Type.Optional(reference(parts)) })
+);
+if (links.length) navigation.push(object({ operation: Type.Literal("follow_link"), link_ref: reference(links) }));
 const request = Type.Union([
-  object({ operation: Type.Literal("search"), query: Type.String(), category: Type.Optional(Type.String()),
-    method: Type.Optional(Type.Union([Type.Literal("bm25"),Type.Literal("fts")])),
-    limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 3 })),
-    object_revisions: Type.Optional(Type.Record(Type.String(), Type.String())) }),
-  object({ operation: Type.Literal("sections"), object_id: Type.String(), revision: Type.String(),
-    offset: Type.Optional(Type.Integer({ minimum: 0 })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 3 })) }),
+  object(searchFields),
+  ...navigation,
   object({ operation: Type.Literal("capabilities") }),
   object({ operation: Type.Literal("index_status") })
 ]);
 const claim = Type.Union([
-  object({ type: Type.Literal("supported"), target: Type.String(), text: Type.String(),
+  object({ type: Type.Literal("supported"), target: reference(targets), text: Type.String(),
     support: Type.Array(object({ evidence: reference(refs) }), { minItems: 1 }) }),
-  object({ type: Type.Literal("unverified"), target: Type.String(), evidence: Type.Array(reference(reads), { minItems: 1 }) })
+  object({ type: Type.Literal("unverified"), target: reference(targets), evidence: Type.Array(reference(reads), { minItems: 1 }) })
 ]);
-const nextRead = object({ target: Type.String(), evidence: Type.Array(reference(refs), { minItems: 1 }),
-  reason: Type.String(), requests: Type.Array(request, { minItems: 1 }) });
+const nextRead = object({ target: reference(targets), evidence: Type.Array(reference(refs), { minItems: 1 }),
+  reason: Type.String(), requests: Type.Array(request, { minItems: 1, maxItems: batch }) });
+const answer = object({action:Type.Literal("answer"),claims:Type.Array(claim,{minItems:1,maxItems:12}),
+  ...(process.env.MEMORY_ANSWER_READ_CLOSED === "1" ? {} : {next_read:Type.Optional(nextRead)})});
+const readerDecision = !navigation.length || process.env.MEMORY_ANSWER_READ_CLOSED === "1" ? answer : Type.Union([
+  object({action:Type.Literal("read"),requests:Type.Array(Type.Union(navigation),{minItems:1,maxItems:batch})}), answer
+]);
 const schemas: any = {
-  reader: object({ action: Type.Literal("answer"),
-    next_read: Type.Optional(nextRead),
-    claims: Type.Array(claim, { minItems: 1, maxItems: 12 }) }),
-  reviewer: object({ approved: Type.Boolean(), live_targets: Type.Array(Type.String()), unbounded_absence_claims: Type.Array(Type.Integer({minimum:0})), issues: Type.Array(object({ claim_index: Type.Integer(), reason: Type.String() })),
-    next_read: Type.Optional(nextRead) })
+  reader: object({decision:readerDecision}),
+  reviewer: object({ approved: Type.Boolean(), live_targets: Type.Array(reference(targets)), unbounded_absence_claims: Type.Array(Type.Integer({minimum:0})), issues: Type.Array(object({ claim_index: Type.Integer(), reason: Type.String() })),
+    claim_checks: object(Object.fromEntries(claims.map((ref: string) => [ref, object({source_supported:Type.Boolean(), target_relevant:Type.Boolean(), scope_consistent:Type.Boolean()})]))),
+    target_checks:object(Object.fromEntries(targets.map((ref:string)=>[ref,object({complete:Type.Boolean(),missing_conditions:Type.Array(Type.String())})]))),
+    ...(process.env.MEMORY_ANSWER_READ_CLOSED === "1" ? {} : {next_read: Type.Optional(nextRead)}) })
 };
 schemas.planner = object({
-  action: Type.Union([Type.Literal("read"), Type.Literal("answer")]),
-  targets: Type.Array(object({ id: Type.String(), quote: Type.String(),
+  targets: Type.Array(object({ id: Type.String(), quote: Type.String(),context_quote:Type.String(),
     requires_live: Type.Boolean({ description: "True for requested current availability or behavior of the selected service, including named methods/operations; false for historical records or normative domain rules." }),
     requires_corpus: Type.Boolean() }), { minItems: 1, maxItems: 12 }),
-  requests: Type.Optional(Type.Array(request, { minItems: 1 })),
-  claims: Type.Optional(Type.Array(claim, { minItems: 1, maxItems: 12 }))
+  decision:Type.Union([
+    object({action:Type.Literal("read"),requests:Type.Array(request,{minItems:1,maxItems:batch})}),
+    object({action:Type.Literal("answer"),claims:Type.Array(claim,{minItems:1,maxItems:12})})
+  ])
 });
-if (process.env.MEMORY_ANSWER_READ_CLOSED === "1") {
-  schemas.reader = object({ action: Type.Literal("answer"), claims: Type.Array(claim, { minItems: 1, maxItems: 12 }) });
-}
 
 export default function(pi: any) {
   const schema = schemas[process.env.MEMORY_ANSWER_ROLE || ""];
   if (!schema) throw new Error("Explicit answer role required");
   // OpenAI-compatible function payloads support requiring this sole data-return
   // tool. Select by protocol shape, never provider name or question content.
+  let providerRequests = 0;
   pi.on("before_provider_request", (event: any) => {
+    if (providerRequests >= providerBudget) process.exit(75);
+    providerRequests++;
     const payload = event.payload;
     const tools = payload?.tools;
     if (Array.isArray(tools) && tools.length === 1 && tools[0]?.type === "function" && tools[0]?.function?.name === "structured_reply") {
@@ -58,6 +77,14 @@ export default function(pi: any) {
   pi.registerTool({
     name: "structured_reply", label: "Submit result", description: "Submit once using the required schema; returns data to the parent only.", parameters: schema,
     async execute(_id: any, params: any) {
+      if (process.env.MEMORY_ANSWER_ROLE === "planner") params={...params.decision,targets:params.targets};
+      else if (process.env.MEMORY_ANSWER_ROLE === "reader") params=params.decision;
+      if (process.env.MEMORY_ANSWER_ROLE === "planner" && Array.isArray(params.requests) && params.requests.filter((r: any) => r.operation === "search").length > initialQueries)
+        throw new Error("Initial discovery permits " + initialQueries + " query: locate the named source first, then read its conditions. Metadata reads do not count.");
+      if (params.action === "read" && (!Array.isArray(params.requests) || params.requests.length < 1 || params.requests.length > batch))
+        throw new Error("action read requires 1.." + batch + " requests; use action answer with claims for a draft answer.");
+      if (params.action === "answer" && (!Array.isArray(params.claims) || !params.claims.length))
+        throw new Error("action answer requires claims; use action read with requests to navigate an observed source.");
       process.stdout.write(JSON.stringify({ memory_answer_submission: params }) + "\n");
       return await new Promise<never>(() => setTimeout(() => process.exit(73), 25));
     }
