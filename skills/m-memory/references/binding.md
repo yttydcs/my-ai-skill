@@ -42,6 +42,8 @@ Read-only tool adapters should expose the existing `target` choice (`source`, `d
 
 A conversational adapter can report task-local new/repeated section identities beside the original question to help the caller notice repeated evidence. Keep only identities in process memory, separate this feedback from source content, and retain the actual results. A count of new spans is not a semantic sufficiency score or proof of absence; index sequence watermarks are not object counts. Such feedback belongs to the adapter, not the storage service or a persistent reading cache.
 
+An optional reviewed-answer client can use the scope-safe claim contract in [retrieval](retrieval.md#scope-safe-answer-review): validate frozen question references, read evidence references and bounded-uncertainty fields before rendering. Do not silently trim or rewrite an overbroad model answer and then call it reviewed; reject the draft and revise it explicitly. Neither this contract nor a transport schema bypasses library permissions, revision checks or the need to review meaning. The ordinary `memory_client.py` does not start a model or reviewer.
+
 `commit` reads a JSON bundle from stdin. Keep the exact request and idempotency key in the active session for uncertain-result reconciliation; do not save a permanent local knowledge replica. The local Agent authors source/summary content and provides CAS revisions. The helper does not generate summaries, decide when to write, or automatically retry. Use `commit --archive` for closeout commits; it requires an explicit lease guard.
 
 ```json

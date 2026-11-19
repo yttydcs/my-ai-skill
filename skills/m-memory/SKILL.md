@@ -13,6 +13,8 @@ For routine work, select the task's knowledge category before searching; avoid m
 
 For evidence sufficiency, citations, section retrieval or client-produced embeddings, read [retrieval](references/retrieval.md). A relevant first snippet is not the whole current contract: check decision-relevant conditions, exceptions and later amendments within the selected source before implementing or asserting its rule. Query failures, partial vector coverage and empty results have different meanings; use only an explicitly chosen alternative. Similarity scores are rankings, not confidence that a question is answerable.
 
+For explicitly reviewed answers or repeated scope errors, consider the opt-in [scope-safe answer review](references/retrieval.md#scope-safe-answer-review). Count its additional reader/reviewer calls; it is not part of an ordinary lookup or a service-side model policy.
+
 Write only when a durable fact, requirement, design decision, approved preference or stable summary actually changes. Do not save local `plan.md`, task chatter, tool traces or every intermediate step. On a durable change, read the current revision, include the expected revision and a fresh idempotency key, and submit related source and summary changes in one commit when possible. A 409 requires rereading and reconciling; never overwrite by retrying with an invented revision. Agent edits to a summary follow the same dependency checks as generated summaries.
 
 The service exposes generic state and fenced leases. A workflow skill may use a lease for its own concurrent write protocol, but the memory service does not decide whether a task or archive is complete. A lease does not bypass content revision checks.

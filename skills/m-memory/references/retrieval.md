@@ -12,6 +12,18 @@
 
 Use the detailed sections below when a contract, exception, unsupported protocol operation or unresolved evidence gap needs them; ordinary questions do not require loading the entire reference.
 
+## Scope-safe answer review
+
+Use this optional flow when a caller requests reviewed answers or deliberately investigates repeated scope drift. Keep the user's selected model, library, method and budgets; additional model invocations are explicit client work, never implicit service behavior.
+
+1. Before retrieval, freeze the requested clauses as exact quotations from the question with an intent label. Do not let a paraphrased goal add new requirements, such as turning a capability overview into a file-type inventory. Citation and uncertainty instructions are output constraints, not extra factual questions.
+2. Retrieve only for a missing frozen clause. Supply already resolved, nonsecret binding metadata as local configuration context; it does not establish current service readiness, which still needs a live check. Draft claims must identify that clause and evidence actually read. Direct claims need a real supporting source span; matching a quote or revision proves identity, not entailment. Check conditions and dates as usual.
+3. Represent an unverified clause as structured bounded uncertainty referencing the clause and inspected evidence, without a free-form conclusion. Render it as unverified within the actual read scope. That type must not accept an added assertion of absence from an object, library or reality, including conditional absence. A directly documented exclusion remains a direct fact, not uncertainty.
+4. Give a fresh reviewer the original clauses, the entire rendered answer (including scope and references) and the same permitted evidence. Reject unsupported or unrelated claims even when the opening is cautious. Also reject unnecessary uncertainty when the inspected evidence directly answers the question. Revise and recheck rejected drafts within an explicit budget; if review does not converge, do not publish an unreviewed answer.
+5. Publish the exact rendered text that passed review. Do not append another unreviewed summary or limitation. Retain rejected drafts and costs as local test evidence, not knowledge writes; source bodies need only remain in task memory. A second pass with the same model is useful checking, not a proof of factual correctness.
+
+Measure service requests, all planning/reader/reviewer completions, tokens and latency separately. Fewer tool calls or backend reads alone do not show lower total cost. Use the ordinary path when this extra review is unnecessary.
+
 ## Task-directed lexical retrieval
 
 Choose scope from the task and the project's actual metadata, not from a universal project model. For governed docs, behavior normally starts in `features`, intent/acceptance in `requirements`, technical contracts in `specs`, architectural rationale in `decisions`, and symptoms in `lessons`. Enter `intake`/`change` when origin, an earlier decision or a completed rollout matters. Select the most relevant category first rather than issuing every category query. Use a project's broader stable-document group only if that metadata is explicitly defined. Category membership alone does not prove currency; `lifecycle=current` is useful only when that convention is actually populated. Never add an invented filter and treat the empty result as absence.
