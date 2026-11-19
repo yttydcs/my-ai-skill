@@ -1,5 +1,16 @@
 # Retrieval and source-bound representations
 
+## Routine question answering
+
+- Identify the claims the user actually asks about. A broad capability question does not require discovering every optional parameter, numeric limit or file type. Answer the supported scope and name any relevant limit that remains unknown.
+- Start with one relevant category from the project's actual metadata, concise corpus-language keywords and a few candidates. Requirements/specs usually cover current capabilities; change covers dated rollout or acceptance evidence. Read capabilities/binding when the question needs live configuration, not before every factual query.
+- After each result, check the requested claims against its evidence and conditions. If covered, answer. Before another query, identify the specific missing claim it can resolve. Prefer a search within an observed object/revision or its relevant section; use returned ordinals, never guess section offsets from numbered headings.
+- Do not repeat discovery that returns no new relevant evidence or try categories for reassurance. A missing optional detail can remain unknown. Do not spend the remaining budget on unrelated corroboration.
+- Reconcile dates and scope: a later same-scope result can supersede an earlier pending status, while exemptions and untested dimensions remain distinct. Current revision does not mean every retained historical state is current; a dated record is not today's live-instance check.
+- For an unverified event or value, say it was not verified in the inspected evidence. Top-N results, empty queries and a covered index watermark do not prove it is absent or unrecorded in the whole library. Cite only evidence actually read, without adding speculative history.
+
+Use the detailed sections below when a contract, exception, unsupported protocol operation or unresolved evidence gap needs them; ordinary questions do not require loading the entire reference.
+
 ## Task-directed lexical retrieval
 
 Choose scope from the task and the project's actual metadata, not from a universal project model. For governed docs, behavior normally starts in `features`, intent/acceptance in `requirements`, technical contracts in `specs`, architectural rationale in `decisions`, and symptoms in `lessons`. Enter `intake`/`change` when origin, an earlier decision or a completed rollout matters. Select the most relevant category first rather than issuing every category query. Use a project's broader stable-document group only if that metadata is explicitly defined. Category membership alone does not prove currency; `lifecycle=current` is useful only when that convention is actually populated. Never add an invented filter and treat the empty result as absence.
