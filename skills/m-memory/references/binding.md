@@ -32,10 +32,15 @@ The standalone helper requires Python 3.10+ and only its standard library:
 python <m-memory>/scripts/memory_client.py --binding <binding.json> check
 python <m-memory>/scripts/memory_client.py --binding <binding.json> capabilities
 python <m-memory>/scripts/memory_client.py --binding <binding.json> search "export timeout" --category requirements
+python <m-memory>/scripts/memory_client.py --binding <binding.json> search "export timeout" --category requirements --target source --limit 2
 python <m-memory>/scripts/memory_client.py --binding <binding.json> search "EXPORT_TIMEOUT" --category specs --method fts --limit 3
 python <m-memory>/scripts/memory_client.py --binding <binding.json> read <object-uuid> --revision <observed-revision>
 python <m-memory>/scripts/memory_client.py --binding <binding.json> commit
 ```
+
+Read-only tool adapters should expose the existing `target` choice (`source`, `derived`, `both`) and selected `object_revisions`, so callers can read primary rules and resolve missing clauses within an observed document. Preserve the selected method, library, revisions and budgets; narrowing a target is explicit, not an automatic fallback. Do not make a tool's reduced parameter surface force repeated whole-library discovery.
+
+A conversational adapter can report task-local new/repeated section identities beside the original question to help the caller notice repeated evidence. Keep only identities in process memory, separate this feedback from source content, and retain the actual results. A count of new spans is not a semantic sufficiency score or proof of absence; index sequence watermarks are not object counts. Such feedback belongs to the adapter, not the storage service or a persistent reading cache.
 
 `commit` reads a JSON bundle from stdin. Keep the exact request and idempotency key in the active session for uncertain-result reconciliation; do not save a permanent local knowledge replica. The local Agent authors source/summary content and provides CAS revisions. The helper does not generate summaries, decide when to write, or automatically retry. Use `commit --archive` for closeout commits; it requires an explicit lease guard.
 
