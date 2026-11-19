@@ -20,15 +20,20 @@ const claim = Type.Union([
     support: Type.Array(object({ evidence: reference(refs) }), { minItems: 1 }) }),
   object({ type: Type.Literal("unverified"), target: Type.String(), evidence: Type.Array(reference(reads), { minItems: 1 }) })
 ]);
+const nextRead = object({ target: Type.String(), evidence: Type.Array(reference(refs), { minItems: 1 }),
+  reason: Type.String(), requests: Type.Array(request, { minItems: 1 }) });
 const schemas: any = {
-  reader: object({ action: Type.Union([Type.Literal("read"), Type.Literal("answer")]),
-    requests: Type.Optional(Type.Array(request, { minItems: 1 })),
-    claims: Type.Optional(Type.Array(claim, { minItems: 1, maxItems: 12 })) }),
-  reviewer: object({ approved: Type.Boolean(), issues: Type.Array(object({ claim_index: Type.Integer(), reason: Type.String() })) })
+  reader: object({ action: Type.Literal("answer"),
+    next_read: Type.Optional(nextRead),
+    claims: Type.Array(claim, { minItems: 1, maxItems: 12 }) }),
+  reviewer: object({ approved: Type.Boolean(), live_targets: Type.Array(Type.String()), unbounded_absence_claims: Type.Array(Type.Integer({minimum:0})), issues: Type.Array(object({ claim_index: Type.Integer(), reason: Type.String() })),
+    next_read: Type.Optional(nextRead) })
 };
 schemas.planner = object({
   action: Type.Union([Type.Literal("read"), Type.Literal("answer")]),
-  targets: Type.Array(object({ id: Type.String(), quote: Type.String() }), { minItems: 1, maxItems: 12 }),
+  targets: Type.Array(object({ id: Type.String(), quote: Type.String(),
+    requires_live: Type.Boolean({ description: "True for requested current availability or behavior of the selected service, including named methods/operations; false for historical records or normative domain rules." }),
+    requires_corpus: Type.Boolean() }), { minItems: 1, maxItems: 12 }),
   requests: Type.Optional(Type.Array(request, { minItems: 1 })),
   claims: Type.Optional(Type.Array(claim, { minItems: 1, maxItems: 12 }))
 });
