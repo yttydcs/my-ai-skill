@@ -961,6 +961,7 @@ def test_explicit_query_script_is_passed_to_pi_with_only_original_quoted_exempti
     with patch.object(qa.subprocess,'run',return_value=transport_result()) as run:model('planner',payload,10)
     env=run.call_args.kwargs['env']
     assert env['MEMORY_ANSWER_QUERY_LANGUAGE']=='en' and env['MEMORY_ANSWER_QUERY_SCRIPT']=='latin'
+    assert json.loads(env['MEMORY_ANSWER_METHODS'])==['fts']
     assert json.loads(env['MEMORY_ANSWER_QUERY_LITERALS'])==['花园']
     assert qa.MemoryReads(client,target='source').local_config()['query_script'] is None
     with pytest.raises(ValueError):qa.MemoryReads(client,target='source',query_script='guess')

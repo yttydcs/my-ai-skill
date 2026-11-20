@@ -14,10 +14,11 @@ const providerBudget = Number(process.env.MEMORY_ANSWER_PROVIDER_BUDGET || "16")
 const queryLanguage = process.env.MEMORY_ANSWER_QUERY_LANGUAGE || "";
 const queryScript = process.env.MEMORY_ANSWER_QUERY_SCRIPT || "";
 const queryLiterals: string[] = JSON.parse(process.env.MEMORY_ANSWER_QUERY_LITERALS || "[]");
+const permittedMethods: string[] = JSON.parse(process.env.MEMORY_ANSWER_METHODS || '["bm25","fts"]');
 const reference = (values: string[]) => values.length ? Type.Union(values.map(x => Type.Literal(x))) : Type.String();
 const searchFields: any = {operation:Type.Literal("search"), query:Type.String({description:(process.env.MEMORY_ANSWER_ROLE === "planner" ? "Short source subject/title phrase, not a concatenation of all conditions or alternative answers." : "Concrete missing-fact query.") + (queryLanguage ? " Render subject words in configured corpus language " + queryLanguage + "; preserve exact identifiers." : "") + (queryScript ? " Topic words must use the caller-selected " + queryScript + " script; only original quoted literals are exempt." : "")}),
   ...(process.env.MEMORY_ANSWER_ROLE === "planner" ? {} : {category:Type.Optional(Type.String()),categories:Type.Optional(Type.Array(Type.String(),{minItems:1,maxItems:16}))}),
-  method:Type.Optional(Type.Union([Type.Literal("bm25"),Type.Literal("fts")])),
+  method:Type.Optional(Type.Union(permittedMethods.map(x=>Type.Literal(x)),{description:"Choose only a configured method. BM25 ranks source subjects/titles; FTS is conjunctive and suits a short exact literal identifier lookup where every term must occur. Do not use filenames or long translated sentences as FTS queries."})),
   limit:Type.Optional(Type.Integer({minimum:1,maximum:3})),
   object_revisions:Type.Optional(Type.Record(Type.String(),Type.String()))};
 const navigation = sources.map(([ref, parts]: any[]) =>
@@ -46,7 +47,7 @@ const readerDecision = !navigation.length || process.env.MEMORY_ANSWER_READ_CLOS
 const schemas: any = {
   reader: object({decision:readerDecision}),
   reviewer: object({ approved: Type.Boolean(), live_targets: Type.Array(reference(targets)), unbounded_absence_claims: Type.Array(Type.Integer({minimum:0})), issues: Type.Array(object({ claim_index: Type.Integer(), reason: Type.String() })),
-    claim_checks: object(Object.fromEntries(claims.map((ref: string) => [ref, object({source_supported:Type.Boolean(), target_relevant:Type.Boolean(), scope_consistent:Type.Boolean()})]))),
+    claim_checks: object(Object.fromEntries(claims.map((ref: string) => [ref, object({source_supported:Type.Boolean({description:"Does the cited actual evidence entail every assertion, with its conditions and date?"}), target_relevant:Type.Boolean({description:"Does the whole claim answer or directly clarify the frozen request, without unrelated sibling operations?"}), scope_consistent:Type.Boolean({description:"Match actors, quantifiers and negation: a check delegated to the parent system's own component does not mean that the parent is uninvolved."})})]))),
     target_checks:object(Object.fromEntries(targets.map((ref:string)=>[ref,object({complete:Type.Boolean(),missing_conditions:Type.Array(Type.String())})]))),
     ...(process.env.MEMORY_ANSWER_READ_CLOSED === "1" ? {} : {next_read: Type.Optional(nextRead)}) })
 };
