@@ -31,7 +31,7 @@ Source bodies are in source_spans keyed by reader_ref; observation results point
 Every claim references a frozen target ID. Supported claims have text and support. For a requested fact not established after a relevant read, use unverified with target and evidence only, no prose field. This reports a gap within those reads; it does NOT assert the whole document/library/reality lacks a fact. Do not keep searching to prove absence, but do not stop after reading an irrelevant section when a concrete rule source remains uninspected. Do not use uncertainty to skip a directly answered question. Directly documented exclusions are supported facts, not uncertainty. Sequence/watermark is not object count. Never invent dates, numerical values or identifiers. Write the answer in the caller's selected language. No extra final paragraph outside claims. When reporting unverified facts, the automatic scope is sufficient: do not add historical or uniqueness claims merely to justify uncertainty; other supported claims must answer independently requested factual targets."""
 READER += "\nFor a value or event question, a relevant targeted read of its contract/record can still leave the fact unverified. A concrete unread location means an actual pointer to a pertinent clause, not merely that some document might contain the value. Do not traverse the corpus to prove a value absent or expand a numeric question into a complete implementation audit."
 READER += "\nEach target has one evidence mode: either supported facts that answer it, or one unverified claim with no extra supported/audit claims for that same target. Other independent targets may use different modes. The client already reports the read scope."
-READER += "\nAfter discovery submit action read with requests ONLY for source navigation: read_source {source_ref,part}, using a source_spans key and part start or next, or follow_link {link_ref} using source_links. The client fills the observed identity, revision and actual byte continuation; never transcribe UUIDs or guess offsets. Prefer one read_source start for a selected governing contract, including later amendments. Use next on an actual partial chunk only when a requested condition remains unread. This acquires the selected source, not another discovery search. Do not answer a normative contract from an incidental field in a different subsystem. A link/title is navigation, never proof of its contents. For additional discovery searches or live metadata submit an answer candidate plus next_read {target,evidence,reason,requests} for reviewer authorization. A provisional candidate is never published without review."
+READER += "\nAfter discovery submit action read with requests ONLY for source navigation: read_source {source_ref,part} using an available source_spans handle/part, or follow_link {link_ref} using source_links. The client fills the observed identity, revision and position; never transcribe UUIDs or guess offsets. When matched spans are offered, acquire those original spans first. Use byte start for genuine broader context or update checks not covered by the spans, and next only when a requested condition remains unread. Original indexed spans also acquire source evidence; this is not another discovery search. Do not answer a normative contract from an incidental field in a different subsystem. A link/title is navigation, never proof of its contents. For additional discovery searches or live metadata submit an answer candidate plus next_read {target,evidence,reason,requests} for reviewer authorization. A provisional candidate is never published without review."
 READER += "\nSpend the shared read budget on the source that decides the unresolved target. When inspected text explicitly delegates that target's rules to a linked contract, follow its available link before continuing broad background documents or acquiring other merely related candidates. Do not follow every link: a self-contained rule needs no corroborating traversal. If available navigation cannot resolve an actual missing rule, explain that concrete gap to review before consuming the remaining budget on neighboring topics."
 
 PLANNER = """Before seeing knowledge, identify only the user's factual requests as targets [{id,quote,requires_live,requires_corpus}]. Each quote is a contiguous exact substring of the original question. requires_live is true only for a requested present implementation fact about the selected memory service. It is false for local configuration, normative policies (even current ones), and historical records or events. requires_corpus is true for facts requiring stored knowledge: normative/product rules, events, or an explicitly requested documentary check. It is false for facts about the local configuration or current service/index metadata alone. These flags describe the evidence needed, not an answer inferred from the question. The controller will fetch capabilities once for live targets before the next turn. When live/configuration metadata is the only evidence needed, source discovery is deferred until review identifies a real gap; request capabilities instead of searching documents for today's runtime state. Capabilities are not an inventory of corpus/product rules. Do not turn citation, scope-reporting, verification or uncertainty instructions into factual targets. Do not expand a broad capability question into an inventory or audit. Separate independently answerable facts, so a known answer to one can coexist with uncertainty about another. In this SAME submission choose the first necessary read(s), or answer from the supplied local configuration if it directly settles every target. Do not search documents for a fact already established by these observations. For a named contract with several conditions, locate its subject using the caller's default ranking method before querying individual fields or proposed answers. Use an initial literal term query when locating that entity/value/record itself. Always retain the original request's named subject or namespace; a field, symptom mechanism or document-kind label must not replace it. Subsequent claims must use these frozen IDs. Do not paraphrase quotes."""
@@ -45,6 +45,7 @@ PLANNER += "\nWhen local_config selects query_language, render the discovery SUB
 READER += "\nKeep supported answers specific to the requested rule/action and its own fields. Do not import sibling action fields just because the same host implements both. In normative questions omit deployment headers, instance configuration and illustrative counts unless explicitly requested. For each validation condition state which requested operation or field it governs; a restriction on a different action is not a common host check. State each required condition once; every sentence must answer the quoted target, not merely occur nearby in the source."
 READER += "\nMatch the requested subject, action, trigger and outcome exactly. A related failure mode is not the requested failure mode. If a requested condition remains unestablished when reading closes, keep that target unverified; do not replace it with a nearby supported fact just to avoid uncertainty."
 READER += "\nFor a checks or troubleshooting target, explain the pertinent state distinctions, transitions and failure outcomes that the inspected contract defines. Naming a framework, cache or authoritative component does not explain those behaviors. Cover the requested identity/scope boundaries and relevant lifecycle behavior separately; avoid unrelated presentation details."
+READER += "\nWhen matched navigation is available, acquire the current matched index spans for a concrete missing clause before opening the entire object from byte zero. index_span means a complete returned index span, not a whole heading or document; next_section advances only from the actual section receipt. Self-contained source rules can settle the requested fact without reading every available page. Check actual conditions, exceptions and later-update pointers rather than traversing for reassurance. An unlocated named entity is not established by permissions or behavior of a related entity: require an actual identity/alias match before selecting its sources."
 READER += "\nfollow_link resolves an observed title and, for one unambiguous match, acquires its first bounded source chunk in the same step. Inspect the returned source before requesting another read. Navigation exposes only unopened sources and unread continuations; all prior bodies remain available for answering."
 READER += "\nWith explicit source-first representation the first search result already contains a bounded original, with actual byte coverage; do not request its start again. Other results may carry a bounded section_excerpt or a locator with no factual body. An excerpt is not a whole contract; read its original only for a concrete missing condition. A whole_object source has no unread continuation. A partial object's next cursor is the only permitted next part."
 READER += "\nEach target's request_context is the original user text through that clause, derived by the controller. Resolve omitted subjects/actions from the closest preceding user clause, rather than widening to every operation in the document. The shorter planner context_quote is only a navigation hint and cannot widen that user scope. Resolve omitted subjects against that anchor and the original question. Every sentence must address that scope; do not import conditions of a neighboring named operation merely because the document implements both. When a parent system delegates a check to its own component, name the responsible component positively; do not say the parent does not check or select unless the source explicitly excludes it. When asked how validation or resolution works, enumerate the source-stated alternatives, defaults, failure behavior and exceptions that determine the answer. Do not replace concrete conditions with an assurance that a component is authoritative. Use separate concise claims for each material alternative or rejection condition, including what happens when the explicitly selected candidate is unavailable. For a named operation, distinguish common dispatcher checks from checks executed only after selecting a different operation branch; a nearby conditional branch is not common validation. Choose source_ref and part from available_source_reads; physical operations in read receipts are not tool request syntax."
@@ -71,6 +72,12 @@ For each frozen target return target_checks keyed by its ID: {complete,missing_c
 
 REVIEWER += "\nAn explicitly stated, self-contained rule in a current normative source can settle the requested fact even if the document links another contract. Do not demand a linked source merely because it exists. Follow it for a concrete omitted condition, an explicitly deferred detail, or when the inspected text is navigation-only or non-normative."
 REVIEWER += "\nCompleteness is independent of the truth of written claims. For checks or troubleshooting requests, compare the answer with every pertinent contract section about state distinctions, transitions and failure outcomes. A framework/cache/component name cannot stand in for its documented behavior. Report a material omitted distinction in missing_conditions before deciding complete; do not demand details outside the frozen target."
+REVIEWER += "\nA successful empty identifier lookup is relevant targeted evidence for finite uncertainty, not an irrelevant read merely because nothing matched. BM25 here obtains body-token candidates; optional title coverage reranks those candidates, not an independent title index. Do not demand more queries solely to rule out hypothetical title-only documents, aliases or unseen pages. An actual alternative scope, alias or governing-rule pointer can justify a focused read. Related entities cannot supply the requested named entity's behavior or permissions."
+
+
+PLANNER += "\nUse a short distinguishing subject phrase. Preserve literal identifiers but translate the domain concept precisely; do not widen it to a neighboring task. Avoid generic descriptive modifiers and document-kind words unless needed to distinguish that source."
+READER += "\nBefore navigating a candidate, compare its actual title and inspected subject with the frozen target. A shared project name or vocabulary alone does not establish relevance. If returned candidates concern a different operation, propose a focused discovery correction for review instead of reading more pages of those unrelated candidates. Do not reread byte zero just to reassure yourself after an indexed span already settles the rule."
+READER += "\nDraft concise condition groups: usually one claim per target, splitting only when needed to keep evidence scope clear. Combine closely related conditions with their actual supports rather than one claim per sentence. Keep every material alternative, state and failure condition; omit repeated explanations, implementation inventories and unrequested historical examples."
 
 
 def encoded(value):
@@ -140,13 +147,29 @@ class PiModel:
             refs=list(dict.fromkeys(observation_ids+list(payload.get('source_spans',{}))+[hit['reader_ref'] for e in payload.get('observations',[]) for hit in e['response'].get('results',[]) if 'reader_ref' in hit]))
             source_hits=payload.get('source_spans',{})
             acquired={(hit.get('object_id'),hit.get('revision'),hit['start_byte']) for hit in source_hits.values() if type(hit.get('start_byte')) is int}
+            config=next((e['response'] for e in payload.get('observations',[]) if e['request']['operation']=='local_config'),{})
+            window=config.get('source_section_window',0)
+            section_reads={(e['request'].get('object_id'),e['request'].get('revision'),e['request'].get('offset',0)) for e in payload.get('observations',[]) if e['request']['operation']=='sections'}
+            acquired_sections={(h.get('object_id'),h.get('revision'),h.get('ordinal')) for h in source_hits.values() if h.get('content_scope')=='index_span'}
+            whole_objects={(h.get('object_id'),h.get('revision')) for h in source_hits.values() if h.get('content_scope')=='whole_object'}
+            section_next={}
+            for e in payload.get('observations',[]):
+                response=e['response']
+                if e['request']['operation']=='sections' and response.get('truncated') and type(response.get('reader_next_offset')) is int:
+                    for row in response.get('results',[]):
+                        ref=row.get('reader_ref');h=source_hits.get(ref,{})
+                        if h.get('ordinal')==response['reader_next_offset']-1:section_next[ref]=response['reader_next_offset']
             sources=[]
             offered=set()
             for ref,hit in source_hits.items():
                 if 'object_id' not in hit or 'revision' not in hit:continue
                 oid,rev=hit['object_id'],hit['revision']
                 parts=[]
-                if (oid,rev,0) not in acquired and (oid,rev,0) not in offered:
+                ordinal=hit.get('ordinal')
+                if window and type(ordinal) is int and (oid,rev) not in whole_objects and (oid,rev,ordinal) not in section_reads|acquired_sections:
+                    parts.append('matched')
+                if window and ref in section_next and (oid,rev,section_next[ref]) not in section_reads|acquired_sections:parts.append('next_section')
+                if 'matched' not in parts and (oid,rev,0) not in acquired and (oid,rev,0) not in offered:
                     parts.append('start');offered.add((oid,rev,0))
                 next_start=hit.get('next_start_byte')
                 if type(next_start) is int and (oid,rev,next_start) not in acquired and (oid,rev,next_start) not in offered:
@@ -154,11 +177,10 @@ class PiModel:
                 if parts:sources.append([ref,parts])
             payload={**payload,'available_source_reads':[{'source_ref':ref,'parts':parts,'title':source_hits[ref].get('title')} for ref,parts in sources]}
             links=list(payload.get('source_links',{}))
-            config=next((e['response'] for e in payload.get('observations',[]) if e['request']['operation']=='local_config'),{})
             preserved=list(dict.fromkeys(payload.get('literal_terms_from_question',[])+re.findall(r'[`"“”‘’]([^`"“”‘’\n]{1,200})[`"“”‘’]',payload.get('question',''))))
             result = subprocess.run(command, input=encoded(payload), capture_output=True, text=True, encoding='utf-8',
                                     errors='replace', timeout=max(0.1, timeout),
-                                    env=dict(os.environ, MEMORY_ANSWER_ROLE=role, MEMORY_ANSWER_REFS=json.dumps(refs), MEMORY_ANSWER_READS=json.dumps(read_ids), MEMORY_ANSWER_SOURCES=json.dumps(sources), MEMORY_ANSWER_LINKS=json.dumps(links), MEMORY_ANSWER_TARGETS=json.dumps([t['id'] for t in payload.get('frozen_targets',[])]), MEMORY_ANSWER_CLAIMS=json.dumps([c['claim_ref'] for c in payload.get('claims',[]) if 'claim_ref' in c]), MEMORY_ANSWER_BATCH=str(payload.get('max_read_batch',2)), MEMORY_ANSWER_INITIAL_QUERIES=str(payload.get('max_initial_queries',1)), MEMORY_ANSWER_METHODS=json.dumps(config.get('permitted_query_methods',['bm25','fts'])), MEMORY_ANSWER_QUERY_LANGUAGE=str(config.get('query_language') or ''), MEMORY_ANSWER_QUERY_SCRIPT=str(config.get('query_script') or ''), MEMORY_ANSWER_QUERY_LITERALS=json.dumps(preserved), MEMORY_ANSWER_PROVIDER_BUDGET=str(payload.get('remaining_model_calls',16)), MEMORY_ANSWER_READ_CLOSED='1' if payload.get('retrieval_closed') else '0', PI_TELEMETRY='0', NO_COLOR='1'))
+                                    env=dict(os.environ, MEMORY_ANSWER_ROLE=role, MEMORY_ANSWER_REFS=json.dumps(refs), MEMORY_ANSWER_READS=json.dumps(read_ids), MEMORY_ANSWER_SOURCES=json.dumps(sources), MEMORY_ANSWER_SECTION_WINDOW=str(window), MEMORY_ANSWER_LINKS=json.dumps(links), MEMORY_ANSWER_TARGETS=json.dumps([t['id'] for t in payload.get('frozen_targets',[])]), MEMORY_ANSWER_CLAIMS=json.dumps([c['claim_ref'] for c in payload.get('claims',[]) if 'claim_ref' in c]), MEMORY_ANSWER_BATCH=str(payload.get('max_read_batch',2)), MEMORY_ANSWER_INITIAL_QUERIES=str(payload.get('max_initial_queries',1)), MEMORY_ANSWER_METHODS=json.dumps(config.get('permitted_query_methods',['bm25','fts'])), MEMORY_ANSWER_QUERY_LANGUAGE=str(config.get('query_language') or ''), MEMORY_ANSWER_QUERY_SCRIPT=str(config.get('query_script') or ''), MEMORY_ANSWER_QUERY_LITERALS=json.dumps(preserved), MEMORY_ANSWER_PROVIDER_BUDGET=str(payload.get('remaining_model_calls',16)), MEMORY_ANSWER_READ_CLOSED='1' if payload.get('retrieval_closed') else '0', PI_TELEMETRY='0', NO_COLOR='1'))
         except subprocess.TimeoutExpired as error:
             output = error.stdout or ''
             if isinstance(output, bytes): output = output.decode('utf-8', 'replace')
@@ -195,7 +217,7 @@ class PiModel:
 
 class MemoryReads:
     """Bounded API adapter. Only explicit selected scope and read operations."""
-    def __init__(self, client, *, library=None, method=None, target, categories=(), initial_category=None, initial_categories=(), query_language=None, query_script=None, title_rerank=False, source_gap_read=False, source_first=False, source_tail_bytes=0, source_read_chunks=1, allowed_methods=(), allow_title_lookup=False, limits=None):
+    def __init__(self, client, *, library=None, method=None, target, categories=(), initial_category=None, initial_categories=(), query_language=None, query_script=None, title_rerank=False, source_gap_read=False, source_first=False, source_tail_bytes=0, source_read_chunks=1, source_section_window=0, allowed_methods=(), allow_title_lookup=False, limits=None):
         self.client = client
         self.library = client.library(library)
         self.index = client.config.get('indexes', {}).get(self.library)
@@ -230,6 +252,8 @@ class MemoryReads:
         self.limits = limits or Limits()
         if type(source_read_chunks) is not int or not 1<=source_read_chunks<=self.limits.service_requests:raise ValueError('source read chunks must fit the shared request limit')
         self.source_read_chunks=source_read_chunks
+        if type(source_section_window) is not int or not 0<=source_section_window<=3:raise ValueError('source section window must be explicitly bounded to 0..3')
+        self.source_section_window=source_section_window
         self.requests, self.bytes, self.seen = 0, 0, {}
         self.service_seconds=0.0
         self.capabilities = None
@@ -261,9 +285,10 @@ class MemoryReads:
                 'source_first':self.source_first,
                 'source_tail_bytes':self.source_tail_bytes,
                 'source_read_chunks':self.source_read_chunks,
+                'source_section_window':self.source_section_window,
                 'title_index_config_revision':self.title_index_config_revision,
                 'permitted_query_methods':list(self.allowed_methods),
-                'source_navigation':{'read_source':'Use source_spans key; start or actual next chunk. The client fills identity/revision/byte bounds.',
+                'source_navigation':{'read_source':'Use source_spans key; start/next bytes or enabled matched/next_section index spans. The client fills observed identity, revision and position.',
                                      'follow_link':self.allow_title_lookup,'reference_roots':self.reference_roots},
                 'method_scope':'this reader query surface, not all service capabilities',
                 'query_semantics':{
@@ -358,8 +383,13 @@ class MemoryReads:
             if self.seen.get(oid) != rev or rev is None: raise ValueError('sections require an observed object revision')
             offset, limit = request.get('offset',0), request.get('limit',1)
             if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 3: raise ValueError('invalid section bounds')
-            result = self.call(self.client.request, 'GET', f"section-indexes/{uuid(self.index['id'])}/objects/{uuid(oid)}",
-                               library=self.library, params={'expected_revision':rev,'offset':offset,'limit':limit})
+            params={'expected_revision':rev,'offset':offset,'limit':limit}
+            if hasattr(self.client,'budget'):params['budget_bytes']=self.client.budget
+            result = self.call(self.client.request, 'GET', f"section-indexes/{uuid(self.index['id'])}/objects/{uuid(oid)}",library=self.library,params=params)
+            if result.get('index_revision')!=uuid(self.index['revision']):raise ValueError('section index revision changed; no positional fallback')
+            if any(h.get('object_id')!=oid or h.get('revision')!=rev or type(h.get('ordinal')) is not int or not offset<=h['ordinal']<offset+limit for h in result.get('results',[])):
+                raise ValueError('section identity/revision/position mismatch')
+            result={**result,'results':[{**h,'library_id':self.library,'content_scope':'index_span'} for h in result.get('results',[])]}
         else:
             raise ValueError('read-only operation required')
         if self.source_first and (operation=='lookup_title' or operation=='search' and method=='bm25'):
@@ -455,6 +485,9 @@ class ReviewedAnswer:
         self.source_tails_attempted=set()
         self.automatic_source_tails=0
         self.selected_source_continuations=0
+        self.review_repair_hashes=set()
+        self.automatic_review_repairs=0
+        self.review_protocol_feedback=None
 
     def invoke(self, role, payload):
         if not self.retrieval_closed and (self.backend.requests>=self.limits.service_requests or self.backend.bytes>=self.limits.response_bytes):
@@ -483,10 +516,20 @@ class ReviewedAnswer:
             hit=self.span_refs.get(request.get('source_ref'),{}).get('hit')
             if hit is None:raise ValueError('source navigation requires an actual source ref')
             part=request.get('part','start')
-            start=0 if part=='start' else hit.get('next_start_byte') if part=='next' else None
-            if type(start) is not int:raise ValueError('source navigation requires an actual continuation')
-            if part=='next':selected=(hit['object_id'],hit['revision'],start)
-            request={'operation':'object_chunk','object_id':hit['object_id'],'revision':hit['revision'],'start_byte':start}
+            if part in ('matched','next_section'):
+                window=getattr(self.backend,'source_section_window',0)
+                if not window:raise ValueError('matched section navigation must be explicitly enabled')
+                ordinal=hit.get('ordinal')
+                if part=='next_section':
+                    response=next(e['response'] for e in self.evidence if e['id']==self.span_refs[request['source_ref']]['observation'])
+                    ordinal=response.get('reader_next_offset') if response.get('truncated') else None
+                if type(ordinal) is not int or ordinal<0:raise ValueError('section navigation requires an observed position')
+                request={'operation':'sections','object_id':hit['object_id'],'revision':hit['revision'],'offset':ordinal,'limit':window}
+            else:
+                start=0 if part=='start' else hit.get('next_start_byte') if part=='next' else None
+                if type(start) is not int:raise ValueError('source navigation requires an actual continuation')
+                if part=='next':selected=(hit['object_id'],hit['revision'],start)
+                request={'operation':'object_chunk','object_id':hit['object_id'],'revision':hit['revision'],'start_byte':start}
         elif request.get('operation')=='follow_link':
             if set(request)!={'operation','link_ref'} or request['link_ref'] not in self.link_refs:raise ValueError('link navigation requires an actual link ref')
             request={'operation':'lookup_title','title':self.link_refs[request['link_ref']]}
@@ -695,7 +738,8 @@ class ReviewedAnswer:
                 'retrieval_closed':self.retrieval_closed,'unexecuted_reads':self.unexecuted_reads,'deferred_initial_reads':self.deferred_reads,
                 'automatic_empty_candidates':self.automatic_candidates,'automatic_source_gap_reads':self.automatic_source_gap_reads,
                 'automatic_claim_prunes':self.automatic_claim_prunes,'proactive_budget_closures':self.proactive_budget_closures,
-                'automatic_source_tails':self.automatic_source_tails,'selected_source_continuations':self.selected_source_continuations}
+                'automatic_source_tails':self.automatic_source_tails,'selected_source_continuations':self.selected_source_continuations,
+                'automatic_review_repairs':self.automatic_review_repairs}
 
     def source_gap_candidate(self, claims):
         if not getattr(self.backend,'source_gap_read',False) or self.source_gap_attempted or self.retrieval_closed:return None
@@ -828,7 +872,9 @@ class ReviewedAnswer:
                 text = self.render(claims)
                 verdict = self.invoke('reviewer',{'question':self.question,'frozen_targets':self.factual_targets(),'claims':[{**c,'claim_ref':'c'+str(i)} for i,c in enumerate(claims)],'rendered_answer':text,
                     'reader_proposed_next_read':draft.get('next_read'),'retrieval_closed':self.retrieval_closed,
+                    **({'review_protocol_feedback':self.review_protocol_feedback} if self.review_protocol_feedback else {}),
                     'max_read_batch':self.limits.batch,**self.model_view()})
+                self.review_protocol_feedback=None
                 if type(verdict.get('approved')) is not bool or not isinstance(verdict.get('issues'),list): raise ValueError('invalid reviewer verdict')
                 live = verdict.get('live_targets',[])
                 if not isinstance(live,list) or any(t not in {x['id'] for x in self.targets} for t in live):raise ValueError('invalid live target audit')
@@ -858,6 +904,18 @@ class ReviewedAnswer:
                 if verdict['approved'] and not verdict['issues'] and not verdict.get('next_read') and not missing_live and not absence and not failed_checks and not incomplete:
                     return {'status':'approved','question':self.question,'targets':self.targets,'answer':text,'answer_sha256':digest(text),**self.metrics()}
                 if len(self.reviews) >= self.limits.reviews: raise RuntimeError('review did not converge; no answer published')
+                if (checks is not None and target_checks is not None and
+                    ((not failed_checks and not incomplete and not missing_live and not absence) or
+                     (verdict.get('next_read') and (verdict['approved'] or not verdict['issues']))) and
+                    digest(text) not in self.review_repair_hashes):
+                    # The semantic fields conflict with the decision or read
+                    # authorization. Never infer approval or execute the read.
+                    self.review_repair_hashes.add(digest(text))
+                    self.automatic_review_repairs+=1
+                    self.review_protocol_feedback='The previous tool response was internally inconsistent. Independently recheck this exact unchanged answer and evidence; the previous verdict is not evidence. Approve only if correct, otherwise identify actual failed checks/material conditions and an issue before proposing a read. Do not invent an issue for protocol consistency. No additional read has executed.'
+                    self.reviews[-1].setdefault('controller_issues',{})['review_protocol_repair']=True
+                    pending={'action':'answer','claims':claims,**({'next_read':draft['next_read']} if draft.get('next_read') else {})}
+                    continue
                 if (target_checks is not None and failed_checks and not incomplete and not missing_live and not absence and
                     not verdict.get('next_read') and not draft.get('next_read') and
                     all(c['source_supported'] and not c['target_relevant'] and c['scope_consistent'] for c in failed_checks)):
@@ -906,6 +964,7 @@ def main():
     parser.add_argument('--source-first',action='store_true',help='explicit BM25/title search representation: bounded first original plus candidate identities in one response')
     parser.add_argument('--source-tail-bytes',type=int,default=0,help='opt in to at most one next-chunk read per observed original when its remaining UTF-8 bytes fit this threshold')
     parser.add_argument('--source-read-chunks',type=int,default=1,help='maximum consecutive observed chunks per explicit source navigation; shares all existing request/byte limits')
+    parser.add_argument('--source-section-window',type=int,default=0,help='opt in to 1..3 current index spans at an observed matched position; zero disables it')
     parser.add_argument('--query-script',choices=['latin'],help='opt-in pi query-submission guard for Latin-script discovery; preserve original quoted literals')
     parser.add_argument('--language',choices=['en','zh'],default='en')
     parser.add_argument('--max-service-requests',type=int,default=8)
@@ -919,7 +978,7 @@ def main():
     try:
         limits = Limits(args.max_service_requests,args.max_response_bytes,args.max_model_calls,args.max_reviews,args.max_read_batch,args.timeout,args.max_initial_queries)
         categories = {value.partition('=')[0]:value.partition('=')[2] for value in args.category}
-        backend = MemoryReads(MemoryClient(args.binding),library=args.library,method=args.method,target=args.target,categories=categories,initial_category=args.initial_category,initial_categories=args.initial_categories,query_language=args.query_language,query_script=args.query_script,title_rerank=args.title_rerank,source_gap_read=args.source_gap_read,source_first=args.source_first,source_tail_bytes=args.source_tail_bytes,source_read_chunks=args.source_read_chunks,allowed_methods=args.allow_method,allow_title_lookup=args.allow_title_lookup,limits=limits)
+        backend = MemoryReads(MemoryClient(args.binding),library=args.library,method=args.method,target=args.target,categories=categories,initial_category=args.initial_category,initial_categories=args.initial_categories,query_language=args.query_language,query_script=args.query_script,title_rerank=args.title_rerank,source_gap_read=args.source_gap_read,source_first=args.source_first,source_tail_bytes=args.source_tail_bytes,source_read_chunks=args.source_read_chunks,source_section_window=args.source_section_window,allowed_methods=args.allow_method,allow_title_lookup=args.allow_title_lookup,limits=limits)
         model = PiModel(json.loads(Path(args.pi_config).read_text(encoding='utf-8')))
         result = ReviewedAnswer(args.question,backend,model,limits=limits,language=args.language).run()
         print(json.dumps(result,ensure_ascii=False))

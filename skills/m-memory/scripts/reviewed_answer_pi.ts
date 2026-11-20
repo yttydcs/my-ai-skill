@@ -5,6 +5,7 @@ const object = (fields: any) => Type.Object(fields, { additionalProperties: fals
 const refs = JSON.parse(process.env.MEMORY_ANSWER_REFS || "[]");
 const reads = JSON.parse(process.env.MEMORY_ANSWER_READS || "[]");
 const sources = JSON.parse(process.env.MEMORY_ANSWER_SOURCES || "[]");
+const sectionWindow = Number(process.env.MEMORY_ANSWER_SECTION_WINDOW || "0");
 const links = JSON.parse(process.env.MEMORY_ANSWER_LINKS || "[]");
 const targets = JSON.parse(process.env.MEMORY_ANSWER_TARGETS || "[]");
 const claims = JSON.parse(process.env.MEMORY_ANSWER_CLAIMS || "[]");
@@ -18,12 +19,12 @@ const permittedMethods: string[] = JSON.parse(process.env.MEMORY_ANSWER_METHODS 
 const reference = (values: string[]) => values.length ? Type.Union(values.map(x => Type.Literal(x))) : Type.String();
 const searchFields: any = {operation:Type.Literal("search"), query:Type.String({description:(process.env.MEMORY_ANSWER_ROLE === "planner" ? "Short source subject/title phrase, not a concatenation of all conditions or alternative answers." : "Concrete missing-fact query.") + (queryLanguage ? " Render subject words in configured corpus language " + queryLanguage + "; preserve exact identifiers." : "") + (queryScript ? " Topic words must use the caller-selected " + queryScript + " script; only original quoted literals are exempt." : "")}),
   ...(process.env.MEMORY_ANSWER_ROLE === "planner" ? {} : {category:Type.Optional(Type.String()),categories:Type.Optional(Type.Array(Type.String(),{minItems:1,maxItems:16}))}),
-  method:Type.Optional(Type.Union(permittedMethods.map(x=>Type.Literal(x)),{description:"Choose only a configured method. BM25 ranks source subjects/titles; FTS is conjunctive and suits a short exact literal identifier lookup where every term must occur. Do not use filenames or long translated sentences as FTS queries."})),
+  method:Type.Optional(Type.Union(permittedMethods.map(x=>Type.Literal(x)),{description:"Choose only a configured method. BM25 retrieves body-token candidates; optional title coverage reranks existing candidates, not an independent title index. FTS is conjunctive and suits a short literal identifier lookup where every term must occur. Do not use filenames or long translated sentences as FTS queries."})),
   limit:Type.Optional(Type.Integer({minimum:1,maximum:3})),
   object_revisions:Type.Optional(Type.Record(Type.String(),Type.String()))};
 const navigation = sources.map(([ref, parts]: any[]) =>
   object({ operation: Type.Literal("read_source"), source_ref: Type.Literal(ref),
-    part: Type.Optional(reference(parts)) })
+    part: sectionWindow ? reference(parts) : Type.Optional(reference(parts)) })
 );
 if (links.length) navigation.push(object({ operation: Type.Literal("follow_link"), link_ref: reference(links) }));
 const request = Type.Union([
@@ -42,7 +43,7 @@ const nextRead = object({ target: reference(targets), evidence: Type.Array(refer
 const answer = object({action:Type.Literal("answer"),claims:Type.Array(claim,{minItems:1,maxItems:12}),
   ...(process.env.MEMORY_ANSWER_READ_CLOSED === "1" ? {} : {next_read:Type.Optional(nextRead)})});
 const readerDecision = !navigation.length || process.env.MEMORY_ANSWER_READ_CLOSED === "1" ? answer : Type.Union([
-  object({action:Type.Literal("read"),requests:Type.Array(Type.Union(navigation),{minItems:1,maxItems:batch})}), answer
+  answer,object({action:Type.Literal("read"),requests:Type.Array(Type.Union(navigation),{minItems:1,maxItems:batch})})
 ]);
 const schemas: any = {
   reader: object({decision:readerDecision}),

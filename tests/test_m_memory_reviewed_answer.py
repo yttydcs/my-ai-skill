@@ -1142,3 +1142,118 @@ def test_explicit_title_index_revision_avoids_per_task_config_discovery_without_
 def test_explicit_title_index_revision_cannot_select_a_different_library(pins):
     client,_=read_client();client.config['title_index_config_revisions']=pins
     with pytest.raises(ValueError,match='selected read libraries'):qa.MemoryReads(client,target='source')
+
+
+def test_matched_navigation_uses_observed_ordinal_and_actual_section_continuation():
+    flow=prepared();flow.backend.source_section_window=3
+    flow.span_refs['s1']['hit'].update(ordinal=7,section_id='observed')
+    flow.backend.responses += [{'results':[{'object_id':'object','revision':'revision','ordinal':n,'snippet':str(n)} for n in (7,8)],'truncated':True},
+                               {'results':[{'object_id':'object','revision':'revision','ordinal':9,'snippet':'last'}],'truncated':False}]
+    flow.fetch({'operation':'read_source','source_ref':'s1','part':'matched'})
+    assert flow.trace[-1]['request']=={'operation':'sections','object_id':'object','revision':'revision','offset':7,'limit':3}
+    last=next(k for k,s in flow.span_refs.items() if s['hit'].get('ordinal')==8)
+    flow.fetch({'operation':'read_source','source_ref':last,'part':'next_section'})
+    assert flow.trace[-1]['request']['offset']==9 and flow.backend.requests==3
+
+
+def test_matched_navigation_requires_permission_and_an_actual_position():
+    flow=prepared()
+    with pytest.raises(ValueError,match='explicitly enabled'):flow.fetch({'operation':'read_source','source_ref':'s1','part':'matched'})
+    flow.backend.source_section_window=3
+    with pytest.raises(ValueError,match='observed position'):flow.fetch({'operation':'read_source','source_ref':'s1','part':'matched'})
+    with pytest.raises(ValueError,match='observed position'):flow.fetch({'operation':'read_source','source_ref':'s1','part':'next_section'})
+    assert flow.backend.requests==1
+
+
+def test_index_span_reads_share_response_budget_and_check_revision_and_position():
+    client,calls=read_client();client.budget=512
+    backend=qa.MemoryReads(client,target='source',source_section_window=3)
+    oid='33333333-3333-4333-8333-333333333333';rev='44444444-4444-4444-8444-444444444444'
+    backend.seen[oid]=rev
+    row={'object_id':oid,'revision':rev,'ordinal':2,'snippet':'A current rule.'}
+    response={'index_revision':backend.index['revision'],'results':[row]}
+    client.request=lambda *args,**kwargs:calls.append(kwargs) or response
+    request={'operation':'sections','object_id':oid,'revision':rev,'offset':2,'limit':3}
+    output=backend.read(request)
+    assert calls[0]['params']=={'expected_revision':rev,'offset':2,'limit':3,'budget_bytes':512}
+    assert output['results'][0]['content_scope']=='index_span' and output['results'][0]['library_id']==backend.library
+    response['index_revision']='changed'
+    with pytest.raises(ValueError,match='index revision changed'):backend.read(request)
+    response['index_revision']=backend.index['revision'];row['ordinal']=1
+    with pytest.raises(ValueError,match='position mismatch'):backend.read(request)
+
+
+def test_transport_offers_matched_only_until_that_span_is_acquired():
+    model=qa.PiModel({'command':['pi'],'provider':'selected','model':'selected'})
+    hit={'object_id':'object','revision':'revision','ordinal':7,'section_id':'section','snippet':'A matched excerpt.'}
+    payload={'observations':[{'id':'b0','request':{'operation':'local_config'},'response':{'source_section_window':3}}],
+             'source_spans':{'s1':hit}}
+    with patch.object(qa.subprocess,'run',return_value=transport_result()) as run:model('reader',payload,10)
+    assert json.loads(run.call_args.kwargs['env']['MEMORY_ANSWER_SOURCES'])==[['s1',['matched']]]
+    payload['source_spans']['s2']={**hit,'content_scope':'index_span','snippet':'The full matching span.'}
+    with patch.object(qa.subprocess,'run',return_value=transport_result()) as run:model('reader',payload,10)
+    assert all('matched' not in parts for _,parts in json.loads(run.call_args.kwargs['env']['MEMORY_ANSWER_SOURCES']))
+
+
+def test_byte_start_is_available_after_an_empty_budgeted_matching_window():
+    model=qa.PiModel({'command':['pi'],'provider':'selected','model':'selected'})
+    payload={'observations':[{'id':'b0','request':{'operation':'local_config'},'response':{'source_section_window':3}},
+                             {'id':'r2','request':{'operation':'sections','object_id':'object','revision':'revision','offset':7,'limit':3},'response':{'results':[],'truncated':True}}],
+             'source_spans':{'s1':{'object_id':'object','revision':'revision','ordinal':7,'section_id':'section','snippet':'A partial search excerpt.'}}}
+    with patch.object(qa.subprocess,'run',return_value=transport_result()) as run:model('reader',payload,10)
+    assert json.loads(run.call_args.kwargs['env']['MEMORY_ANSWER_SOURCES'])==[['s1',['start']]]
+
+
+def coherent_review(approved=True):
+    return {'approved':approved,'issues':[],
+            'claim_checks':{'c0':{'source_supported':True,'target_relevant':True,'scope_consistent':True}},
+            'target_checks':{'q1':{'complete':True,'missing_conditions':[]}}}
+
+
+def test_conflicting_review_is_rechecked_without_reading_or_rewriting_the_answer():
+    conflict={**coherent_review(False),'next_read':{'target':'q1','evidence':['s1'],'reason':'Verify again',
+              'requests':[{'operation':'search','query':'unnecessary assurance'}]}}
+    model=Model([READ,ANSWER,conflict,coherent_review()])
+    result=qa.ReviewedAnswer(QUESTION,Backend(),model).run()
+    assert result['status']=='approved' and result['service_requests']==1 and result['provider_calls']==4
+    assert result['automatic_review_repairs']==1
+    assert [r for r,_ in model.inputs]==['planner','reader','reviewer','reviewer']
+    assert model.inputs[-1][1]['rendered_answer']==model.inputs[-2][1]['rendered_answer']==result['answer']
+    assert 'No additional read' in model.inputs[-1][1]['review_protocol_feedback']
+
+
+def test_repeated_conflicting_review_never_becomes_an_implicit_approval_or_read():
+    conflict={**coherent_review(False),'next_read':{'target':'q1','evidence':['s1'],'reason':'Verify again',
+              'requests':[{'operation':'search','query':'unnecessary assurance'}]}}
+    result=qa.ReviewedAnswer(QUESTION,Backend(),Model([READ,ANSWER,conflict,conflict])).run()
+    assert result['status']=='failed' and result['service_requests']==1 and result['automatic_review_repairs']==1
+    assert 'answer' not in result
+
+
+def test_review_repair_can_find_a_real_scope_error_and_require_revision():
+    conflict=coherent_review(False)
+    bad={'approved':False,'issues':[{'claim_index':0,'reason':'A scope error needs correction'}],
+         'claim_checks':{'c0':{'source_supported':True,'target_relevant':True,'scope_consistent':False}},
+         'target_checks':{'q1':{'complete':True,'missing_conditions':[]}}}
+    model=Model([READ,ANSWER,conflict,bad,ANSWER,coherent_review()])
+    result=qa.ReviewedAnswer(QUESTION,Backend(),model).run()
+    assert result['status']=='approved' and result['provider_calls']==6 and result['service_requests']==1
+    assert len(result['reviews'])==3 and result['automatic_review_repairs']==1
+
+
+def test_missing_condition_without_a_material_read_rejection_is_repaired_before_fetching():
+    proposal={'target':'q1','evidence':['s1'],'reason':'An explicit later condition is unread',
+              'requests':[{'operation':'search','query':'specific condition'}]}
+    conflict={**coherent_review(False),'target_checks':{'q1':{'complete':False,'missing_conditions':['A concrete later condition']}},'next_read':proposal}
+    repaired={**conflict,'issues':[{'claim_index':0,'reason':'Read the concrete later condition'}]}
+    backend=Backend([{'results':[{'object_id':'object','revision':'revision','snippet':'rule'}]}, {'results':[]}])
+    model=Model([READ,ANSWER,conflict,repaired,ANSWER,coherent_review()])
+    result=qa.ReviewedAnswer(QUESTION,backend,model).run()
+    assert result['status']=='approved' and result['service_requests']==2 and result['automatic_review_repairs']==1
+    assert len(result['reviews'])==3 and result['provider_calls']==6
+
+
+@pytest.mark.parametrize('value',[-1,4,True,'3'])
+def test_source_section_window_is_explicit_and_bounded(value):
+    client,_=read_client()
+    with pytest.raises(ValueError,match='0..3'):qa.MemoryReads(client,target='source',source_section_window=value)
