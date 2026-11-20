@@ -168,19 +168,24 @@ class MemoryClient:
         # Fixed read-only endpoint: no arbitrary root paths or library discovery.
         return self._send("GET", "/v1/capabilities")
 
-    def lookup_title(self, title, *, library=None, target, index_revision):
+    def lookup_title(self, title, *, library=None, target, index_revision, source_first=False):
         """Explicit title equality; no guessed endpoint, scope or query fallback."""
         selected = self.library(library)
         if not isinstance(title, str) or not title.strip() or len(title) > 300:
             raise MemoryError("title must contain 1..300 characters")
         if target not in {"source", "derived", "both"}:
             raise MemoryError("explicit source/derived target required")
+        if type(source_first) is not bool:raise MemoryError("source_first must be explicit boolean")
         body = {"method": "exact", "query": title, "read_libraries": [selected],
                 "allowed_source_libraries": self.sources, "target": target,
                 "index_config_revisions": {selected: uuid(index_revision)},
                 "limit": 3, "budget_bytes": self.budget}
         self._scope(body)
-        return self._send("POST", "/v1/search", body=body)
+        if source_first:body['representation']='source-first-v1'
+        result=self._send("POST", "/v1/source/search" if source_first else "/v1/search", body=body)
+        if source_first and (not isinstance(result,dict) or result.get('representation')!='source-first-v1'):
+            raise MemoryError('source representation echo mismatch; no excerpt substituted')
+        return result
 
     def _send(self, method, path, *, body=None, params=None):
         try:
@@ -260,6 +265,11 @@ class MemoryClient:
         if rerank != "none":
             if method not in ("bm25","bm25_vector"):raise MemoryError("title reranking requires a document-ranking method")
             endpoint = "ranked/document-search"
+        representation=body.get('representation','snippets')
+        if representation not in ('snippets','source-first-v1'):raise MemoryError('unsupported source representation')
+        if representation!='snippets':
+            if method not in ('bm25','bm25_vector'):raise MemoryError('source-first representation requires document ranking')
+            endpoint='source/document-search'
         # Explicit options may add vectors/filters, but cannot replace binding identity.
         reserved = {"method", "expected_index_revision", "query", "target"}
         if reserved & body.keys():
@@ -293,6 +303,8 @@ class MemoryClient:
             raise MemoryError("metadata scope echo mismatch; no wider result accepted")
         if rerank != "none" and (not isinstance(result,dict) or result.get("rerank")!=rerank):
             raise MemoryError("reranking policy echo mismatch; no alternative accepted")
+        if representation!='snippets' and (not isinstance(result,dict) or result.get('representation')!=representation):
+            raise MemoryError('source representation echo mismatch; no excerpt substituted')
         return result
 
     def read(self, object_id, *, library=None, revision=None):

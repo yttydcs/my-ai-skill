@@ -11,8 +11,11 @@ const claims = JSON.parse(process.env.MEMORY_ANSWER_CLAIMS || "[]");
 const batch = Number(process.env.MEMORY_ANSWER_BATCH || "2");
 const initialQueries = Number(process.env.MEMORY_ANSWER_INITIAL_QUERIES || "1");
 const providerBudget = Number(process.env.MEMORY_ANSWER_PROVIDER_BUDGET || "16");
+const queryLanguage = process.env.MEMORY_ANSWER_QUERY_LANGUAGE || "";
+const queryScript = process.env.MEMORY_ANSWER_QUERY_SCRIPT || "";
+const queryLiterals: string[] = JSON.parse(process.env.MEMORY_ANSWER_QUERY_LITERALS || "[]");
 const reference = (values: string[]) => values.length ? Type.Union(values.map(x => Type.Literal(x))) : Type.String();
-const searchFields: any = {operation:Type.Literal("search"), query:Type.String({description:process.env.MEMORY_ANSWER_ROLE === "planner" ? "Short source subject/title phrase, not a concatenation of all conditions or alternative answers." : "Concrete missing-fact query."}),
+const searchFields: any = {operation:Type.Literal("search"), query:Type.String({description:(process.env.MEMORY_ANSWER_ROLE === "planner" ? "Short source subject/title phrase, not a concatenation of all conditions or alternative answers." : "Concrete missing-fact query.") + (queryLanguage ? " Render subject words in configured corpus language " + queryLanguage + "; preserve exact identifiers." : "") + (queryScript ? " Topic words must use the caller-selected " + queryScript + " script; only original quoted literals are exempt." : "")}),
   ...(process.env.MEMORY_ANSWER_ROLE === "planner" ? {} : {category:Type.Optional(Type.String()),categories:Type.Optional(Type.Array(Type.String(),{minItems:1,maxItems:16}))}),
   method:Type.Optional(Type.Union([Type.Literal("bm25"),Type.Literal("fts")])),
   limit:Type.Optional(Type.Integer({minimum:1,maximum:3})),
@@ -31,7 +34,7 @@ const request = Type.Union([
 const claim = Type.Union([
   object({ type: Type.Literal("supported"), target: reference(targets), text: Type.String(),
     support: Type.Array(object({ evidence: reference(refs) }), { minItems: 1 }) }),
-  object({ type: Type.Literal("unverified"), target: reference(targets), evidence: Type.Array(reference(reads), { minItems: 1 }) })
+  ...(reads.length ? [object({ type: Type.Literal("unverified"), target: reference(targets), evidence: Type.Array(reference(reads), { minItems: 1 }) })] : [])
 ]);
 const nextRead = object({ target: reference(targets), evidence: Type.Array(reference(refs), { minItems: 1 }),
   reason: Type.String(), requests: Type.Array(request, { minItems: 1, maxItems: batch }) });
@@ -48,7 +51,7 @@ const schemas: any = {
     ...(process.env.MEMORY_ANSWER_READ_CLOSED === "1" ? {} : {next_read: Type.Optional(nextRead)}) })
 };
 schemas.planner = object({
-  targets: Type.Array(object({ id: Type.String(), quote: Type.String(),context_quote:Type.String(),
+  targets: Type.Array(object({ id: Type.String(), quote: Type.String({description:"Contiguous factual question from the user; output instructions about format, citations or uncertainty are constraints, not factual targets."}),context_quote:Type.String({description:"Verbatim subject/action anchor from the original question, retaining antecedents of dependent clauses."}),
     requires_live: Type.Boolean({ description: "True for requested current availability or behavior of the selected service, including named methods/operations; false for historical records or normative domain rules." }),
     requires_corpus: Type.Boolean() }), { minItems: 1, maxItems: 12 }),
   decision:Type.Union([
@@ -79,6 +82,16 @@ export default function(pi: any) {
     async execute(_id: any, params: any) {
       if (process.env.MEMORY_ANSWER_ROLE === "planner") params={...params.decision,targets:params.targets};
       else if (process.env.MEMORY_ANSWER_ROLE === "reader") params=params.decision;
+      if (queryScript === "latin") {
+        const requests = [...(params.requests || []), ...(params.next_read?.requests || [])];
+        for (const request of requests) {
+          if (request.operation !== "search") continue;
+          let subject = request.query;
+          for (const literal of queryLiterals) if (literal) subject = subject.split(literal).join("");
+          if ([...subject].some(c => /\p{Letter}/u.test(c) && !/\p{Script=Latin}/u.test(c)))
+            throw new Error("The caller selected Latin-script discovery" + (queryLanguage ? " in " + queryLanguage : "") + ". Render the source subject in that script; retain only original quoted literals unchanged. No storage request has executed.");
+        }
+      }
       if (process.env.MEMORY_ANSWER_ROLE === "planner" && Array.isArray(params.requests) && params.requests.filter((r: any) => r.operation === "search").length > initialQueries)
         throw new Error("Initial discovery permits " + initialQueries + " query: locate the named source first, then read its conditions. Metadata reads do not count.");
       if (params.action === "read" && (!Array.isArray(params.requests) || params.requests.length < 1 || params.requests.length > batch))

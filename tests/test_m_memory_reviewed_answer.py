@@ -868,3 +868,152 @@ def test_source_sharing_never_merges_different_revisions_contents_or_metadata():
     flow=qa.ReviewedAnswer(QUESTION,Backend([{'results':hits}]),Model([]))
     flow.fetch({'operation':'search','query':'one'})
     assert len(flow.model_view()['source_spans'])==4
+
+
+def bundled_client():
+    client,calls=read_client()
+    library=client.library(None)
+    hit={'library_id':library,'object_id':'44444444-4444-4444-8444-444444444444','revision':'55555555-5555-4555-8555-555555555555',
+         'title':'rules/export.md','snippet':'daily','start_byte':0,'end_byte':5,'total_bytes':10,'next_start_byte':5,'content_scope':'object_chunk'}
+    result={'representation':'source-first-v1','source_read':'acquired','results':[hit]}
+    client.search=lambda *args,**kwargs:calls.append(('search',kwargs)) or result
+    return client,calls,hit,result
+
+
+def test_bundled_original_is_reused_and_continuation_keeps_actual_utf8_cursor():
+    client,calls,hit,result=bundled_client()
+    client.request=lambda *args,**kwargs:calls.append(('chunk',kwargs)) or {'object_id':hit['object_id'],'revision':hit['revision'],'start_byte':5,'end_byte':10,'total_bytes':10,'next_start_byte':None,'chunk':' data'}
+    backend=qa.MemoryReads(client,target='source',method='bm25',source_first=True,source_gap_read=True)
+    flow=qa.ReviewedAnswer(QUESTION,backend,Model([]))
+    flow.fetch({'operation':'search','query':'daily export'})
+    flow.fetch({'operation':'read_source','source_ref':'s1','part':'start'})
+    assert backend.requests==1 and flow.source_gap_candidate([{'type':'unverified','evidence':['r1']}]) is None
+    flow.fetch({'operation':'read_source','source_ref':'s1','part':'next'})
+    assert backend.requests==2 and calls[1][1]['params']=={'start_byte':5}
+    assert [h['snippet'] for h in flow.model_view()['source_spans'].values()]==['daily',' data']
+
+
+@pytest.mark.parametrize('mutation',[{'end_byte':6},{'next_start_byte':4},{'content_scope':'whole_object'},{'library_id':'other'}])
+def test_malformed_bundled_coverage_is_not_accepted(mutation):
+    client,_,hit,_=bundled_client();hit.update(mutation)
+    backend=qa.MemoryReads(client,target='source',method='bm25',source_first=True)
+    with pytest.raises(ValueError):backend.read({'operation':'search','query':'daily'})
+
+
+def test_bundled_title_lookup_does_not_fetch_the_original_again():
+    flow=prepared();flow.link_refs={'l1':'rules/export.md'}
+    hit={'object_id':'export','revision':'r','title':'rules/export.md','snippet':'Full rule','start_byte':0,'end_byte':9,'total_bytes':9,'next_start_byte':None,'content_scope':'whole_object'}
+    flow.backend.responses.append({'method':'exact','representation':'source-first-v1','source_read':'acquired','truncated':False,'results':[hit]})
+    flow.fetch({'operation':'follow_link','link_ref':'l1'})
+    assert flow.backend.requests==2
+
+
+def test_irrelevant_whole_claim_is_removed_then_exact_filtered_answer_is_reviewed():
+    extra={**CLAIM,'text':'An unrelated operational example.'}
+    check={'source_supported':True,'target_relevant':True,'scope_consistent':True}
+    reject={'approved':False,'issues':[{'claim_index':1,'reason':'Unrequested example.'}],
+            'claim_checks':{'c0':check,'c1':{**check,'target_relevant':False}},
+            'target_checks':{'q1':{'complete':True,'missing_conditions':[]}}}
+    draft={'action':'answer','claims':[CLAIM,extra]}
+    model=Model([READ,draft,reject,APPROVE])
+    result=qa.ReviewedAnswer(QUESTION,Backend(),model).run()
+    assert result['status']=='approved' and result['provider_calls']==4 and result['automatic_claim_prunes']==1
+    assert [role for role,_ in model.inputs]==['planner','reader','reviewer','reviewer']
+    assert model.inputs[-1][1]['claims']==[{**CLAIM,'claim_ref':'c0'}]
+    assert model.inputs[-1][1]['rendered_answer']==result['answer'] and 'operational example' not in result['answer']
+
+
+def test_transport_excludes_configuration_from_unverified_evidence_but_keeps_supported_refs():
+    model=qa.PiModel({'command':['pi'],'provider':'selected','model':'selected'})
+    payload={'observations':[{'id':'b0','request':{'operation':'local_config'},'response':{}},
+                             {'id':'r1','request':{'operation':'search'},'response':{'results':[]}}]}
+    with patch.object(qa.subprocess,'run',return_value=transport_result()) as run:model('reader',payload,10)
+    env=run.call_args.kwargs['env']
+    assert json.loads(env['MEMORY_ANSWER_READS'])==['r1']
+    assert json.loads(env['MEMORY_ANSWER_REFS'])==['b0','r1']
+
+
+def test_automatic_prune_never_publishes_without_fresh_approval():
+    check={'source_supported':True,'target_relevant':True,'scope_consistent':True}
+    reject={'approved':False,'issues':[{'claim_index':1,'reason':'Unrequested example.'}],
+            'claim_checks':{'c0':check,'c1':{**check,'target_relevant':False}},
+            'target_checks':{'q1':{'complete':True,'missing_conditions':[]}}}
+    model=Model([READ,{'action':'answer','claims':[CLAIM,{**CLAIM,'text':'An unrelated example.'}]},reject,
+                 {'approved':False,'issues':[{'claim_index':0,'reason':'A material condition remains missing.'}]}])
+    result=qa.ReviewedAnswer(QUESTION,Backend(),model,limits=qa.Limits(reviews=2)).run()
+    assert result['status']=='failed' and 'answer' not in result and result['provider_calls']==4
+
+
+def test_automatic_prune_cannot_remove_the_only_claim_for_a_target():
+    reject={'approved':False,'issues':[{'claim_index':0,'reason':'Wrong subject.'}],
+            'claim_checks':{'c0':{'source_supported':True,'target_relevant':False,'scope_consistent':True}},
+            'target_checks':{'q1':{'complete':True,'missing_conditions':[]}}}
+    model=Model([READ,ANSWER,reject,ANSWER,APPROVE])
+    result=qa.ReviewedAnswer(QUESTION,Backend(),model).run()
+    assert result['status']=='approved' and result['automatic_claim_prunes']==0 and result['provider_calls']==5
+    assert model.inputs[-2][0]=='reader'
+
+
+def test_explicit_query_script_is_passed_to_pi_with_only_original_quoted_exemptions():
+    client,_=read_client();backend=qa.MemoryReads(client,target='source',query_language='en',query_script='latin')
+    model=qa.PiModel({'command':['pi'],'provider':'selected','model':'selected'})
+    payload={'question':'What does "花园" permit?','observations':[{'id':'b0','request':{'operation':'local_config'},'response':backend.local_config()}]}
+    with patch.object(qa.subprocess,'run',return_value=transport_result()) as run:model('planner',payload,10)
+    env=run.call_args.kwargs['env']
+    assert env['MEMORY_ANSWER_QUERY_LANGUAGE']=='en' and env['MEMORY_ANSWER_QUERY_SCRIPT']=='latin'
+    assert json.loads(env['MEMORY_ANSWER_QUERY_LITERALS'])==['花园']
+    assert qa.MemoryReads(client,target='source').local_config()['query_script'] is None
+    with pytest.raises(ValueError):qa.MemoryReads(client,target='source',query_script='guess')
+
+
+def test_source_first_keeps_bounded_secondary_evidence_and_checks_its_character_range():
+    client,_,_,result=bundled_client()
+    excerpt={'library_id':client.library(None),'object_id':'66666666-6666-4666-8666-666666666666','revision':'77777777-7777-4777-8777-777777777777',
+             'section_id':'88888888-8888-4888-8888-888888888888','ordinal':0,'title':'Other rule','snippet':'Later exception.','content_scope':'section_excerpt','start_char':40,'end_char':56,'snippet_truncated':True}
+    result['results'].append(excerpt)
+    backend=qa.MemoryReads(client,target='source',method='bm25',source_first=True)
+    assert backend.read({'operation':'search','query':'daily'})['results'][1]['snippet']=='Later exception.'
+    excerpt['end_char']+=1
+    with pytest.raises(ValueError,match='candidate excerpt'):backend.read({'operation':'search','query':'daily'})
+
+
+def test_spent_read_budget_is_closed_before_the_next_model_turn_without_a_failed_probe():
+    model=Model([READ,ANSWER,APPROVE])
+    output=qa.ReviewedAnswer(QUESTION,Backend(),model,limits=qa.Limits(service_requests=1)).run()
+    assert output['status']=='approved' and output['provider_calls']==3 and output['service_requests']==1
+    assert output['retrieval_closed'] and output['proactive_budget_closures']==1 and output['unexecuted_reads']==[]
+    assert model.inputs[1][1]['retrieval_closed'] and model.inputs[2][1]['retrieval_closed']
+
+
+
+
+def test_opt_in_short_tail_is_acquired_before_first_reader_without_extra_model_turn():
+    client,calls,hit,result=bundled_client()
+    client.request=lambda *args,**kwargs:calls.append(('tail',kwargs)) or {'object_id':hit['object_id'],'revision':hit['revision'],'start_byte':5,'end_byte':10,'total_bytes':10,'next_start_byte':None,'chunk':' data'}
+    backend=qa.MemoryReads(client,target='source',method='bm25',source_first=True,source_tail_bytes=5)
+    answer={'action':'answer','claims':[{**CLAIM,'support':[{'evidence':'s1'},{'evidence':'s2'}]}]}
+    model=Model([{**READ,'requests':[{'operation':'search','query':'daily'}]},answer,APPROVE])
+    output=qa.ReviewedAnswer(QUESTION,backend,model).run()
+    assert output['status']=='approved' and output['provider_calls']==3 and output['service_requests']==2
+    assert output['automatic_source_tails']==1
+    assert list(model.inputs[1][1]['source_spans'])==['s1','s2']
+
+
+def test_short_tail_never_loops_when_json_wrapping_still_leaves_a_partial_result():
+    client,calls,hit,result=bundled_client()
+    client.request=lambda *args,**kwargs:calls.append(('tail',kwargs)) or {'object_id':hit['object_id'],'revision':hit['revision'],'start_byte':5,'end_byte':8,'total_bytes':10,'next_start_byte':8,'chunk':' da'}
+    backend=qa.MemoryReads(client,target='source',method='bm25',source_first=True,source_tail_bytes=5)
+    flow=qa.ReviewedAnswer(QUESTION,backend,Model([]));flow.fetch({'operation':'search','query':'daily'})
+    assert backend.requests==2 and flow.automatic_source_tails==1
+    assert flow.model_view()['source_spans']['s2']['next_start_byte']==8
+
+
+def test_short_tail_respects_request_budget_and_keeps_observed_partial_source():
+    client,calls,hit,result=bundled_client()
+    client.request=lambda *args,**kwargs:calls.append(('unexecuted',kwargs))
+    limits=qa.Limits(service_requests=1)
+    backend=qa.MemoryReads(client,target='source',method='bm25',source_first=True,source_tail_bytes=5,limits=limits)
+    output=qa.ReviewedAnswer(QUESTION,backend,Model([READ,ANSWER,APPROVE]),limits=limits).run()
+    assert output['status']=='approved' and output['service_requests']==1 and output['retrieval_closed']
+    assert output['automatic_source_tails']==0 and calls[0][0]=='search' and len(calls)==1
+    assert output['unexecuted_reads'][0]['start_byte']==5

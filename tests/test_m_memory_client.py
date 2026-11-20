@@ -432,3 +432,32 @@ def test_explicit_title_ranking_uses_ranked_route_and_requires_matching_policy(s
     with pytest.raises(module.MemoryError,match='policy echo'):client.search('orchid irrigation',extra={'rerank':'title-coverage-v1'})
     with pytest.raises(module.MemoryError,match='document-ranking'):client.search('orchid',method='fts',extra={'rerank':'title-coverage-v1'})
     assert len(calls)==2
+
+
+def test_source_first_search_is_explicit_scoped_read_only_and_never_falls_back(service):
+    client,state,calls,path,_=service
+    path.write_text(json.dumps({**client.config,'write_library':None}),encoding='utf-8')
+    client=module.MemoryClient(path)
+    conditions=[{'category':'rules'}]
+    options={'representation':'source-first-v1','rerank':'title-coverage-v1','metadata_any':conditions}
+    state['body']={'results':[],'representation':'source-first-v1','rerank':'title-coverage-v1','metadata_any':conditions}
+    client.search('orchid',target='source',extra=options)
+    assert calls[0][1].endswith('/source/document-search') and calls[0][2]['expected_index_revision']==REV
+    state['body'].pop('representation')
+    with pytest.raises(module.MemoryError,match='representation echo'):client.search('orchid',extra=options)
+    with pytest.raises(module.MemoryError,match='document ranking'):client.search('orchid',method='fts',extra={'representation':'source-first-v1'})
+    state['status']=404
+    with pytest.raises(module.MemoryError):client.search('orchid',extra=options)
+    assert len(calls)==3
+
+
+def test_source_first_title_lookup_preserves_exact_revision_and_duplicate_handling(service):
+    client,state,calls,_,_=service
+    state['body']={'method':'exact','representation':'source-first-v1','source_read':'ambiguous','results':[]}
+    client.lookup_title('rules/export.md',target='source',index_revision=REV,source_first=True)
+    assert calls[0][1]=='/v1/source/search'
+    assert calls[0][2]['index_config_revisions']=={LIB:REV} and calls[0][2]['representation']=='source-first-v1'
+    state['body'].pop('representation')
+    with pytest.raises(module.MemoryError,match='representation echo'):client.lookup_title('rules/export.md',target='source',index_revision=REV,source_first=True)
+    with pytest.raises(module.MemoryError):client.lookup_title('rules/export.md',target='source',index_revision=REV,source_first='yes')
+    assert len(calls)==2
