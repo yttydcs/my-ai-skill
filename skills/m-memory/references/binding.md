@@ -81,6 +81,8 @@ Opt-in `representation: "source-first-v1"` uses source/document-search for docum
 
 For bounded original reads, GET objects/<uuid>/chunk starts at byte zero or its returned next_start_byte. Compare the returned object/revision with the observed identity before using the UTF-8 chunk; this endpoint has no expected_revision query guard. The reviewed helper performs these checks. Programmatic lookup_title uses exact title equality, an explicit compatible index-config revision and the selected read library; it does not enable arbitrary root endpoints or scope discovery.
 
+For reviewed-answer title navigation, the binding may additionally select `title_index_config_revisions: {"<selected-read-library-uuid>": "<exact-config-revision-uuid>"}`. This is an explicit configuration pin, not a content cache. The helper uses it instead of discovering index-configs once in every task; each actual lookup still sends the expected exact configuration revision for server validation. A stale, incompatible, unavailable or unauthorized configuration fails without rediscovery or method fallback. Omit this map to retain task-local discovery. Every mapped library must already be in the selected read libraries; no library or index configuration is created or expanded.
+
 ## Named contexts
 
 With a service binding, m-context chooses only the requested local/global mapping. `auto` selects local when configured, otherwise global; missing context, section, TLS, or authorization errors do not fall through to another library or to files. Listing/find return one bounded page; continue only when needed using the reported offset.

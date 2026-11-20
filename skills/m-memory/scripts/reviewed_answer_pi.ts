@@ -48,7 +48,7 @@ const schemas: any = {
   reader: object({decision:readerDecision}),
   reviewer: object({ approved: Type.Boolean(), live_targets: Type.Array(reference(targets)), unbounded_absence_claims: Type.Array(Type.Integer({minimum:0})), issues: Type.Array(object({ claim_index: Type.Integer(), reason: Type.String() })),
     claim_checks: object(Object.fromEntries(claims.map((ref: string) => [ref, object({source_supported:Type.Boolean({description:"Does the cited actual evidence entail every assertion, with its conditions and date?"}), target_relevant:Type.Boolean({description:"Does the whole claim answer or directly clarify the frozen request, without unrelated sibling operations?"}), scope_consistent:Type.Boolean({description:"Match actors, quantifiers and negation: a check delegated to the parent system's own component does not mean that the parent is uninvolved."})})]))),
-    target_checks:object(Object.fromEntries(targets.map((ref:string)=>[ref,object({complete:Type.Boolean(),missing_conditions:Type.Array(Type.String())})]))),
+    target_checks:object(Object.fromEntries(targets.map((ref:string)=>[ref,object({missing_conditions:Type.Array(Type.String(),{description:"Material conditions, state distinctions or failure outcomes in the pertinent source sections that the answer omits; not unrelated audit details."}),complete:Type.Boolean({description:"True only after checking the target against the pertinent source conditions, not merely the truth of the written claims."})})]))),
     ...(process.env.MEMORY_ANSWER_READ_CLOSED === "1" ? {} : {next_read: Type.Optional(nextRead)}) })
 };
 schemas.planner = object({

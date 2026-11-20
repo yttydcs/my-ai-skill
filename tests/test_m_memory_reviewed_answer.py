@@ -1018,3 +1018,127 @@ def test_short_tail_respects_request_budget_and_keeps_observed_partial_source():
     assert output['status']=='approved' and output['service_requests']==1 and output['retrieval_closed']
     assert output['automatic_source_tails']==0 and calls[0][0]=='search' and len(calls)==1
     assert output['unexecuted_reads'][0]['start_byte']==5
+
+
+@pytest.mark.parametrize('maximum,expected',[(1,2),(2,3)])
+def test_selected_source_can_acquire_consecutive_actual_cursors_in_one_model_step(maximum,expected):
+    client,calls,hit,_=bundled_client()
+    hit.update(total_bytes=12,next_start_byte=5)
+    def chunk(*args,**kwargs):
+        start=kwargs['params']['start_byte'];calls.append(('chunk',start))
+        end=8 if start==5 else 12
+        return {'object_id':hit['object_id'],'revision':hit['revision'],'start_byte':start,'end_byte':end,
+                'total_bytes':12,'next_start_byte':end if end<12 else None,'chunk':'猫' if start==5 else 'defg'}
+    client.request=chunk
+    backend=qa.MemoryReads(client,target='source',source_first=True,source_read_chunks=maximum)
+    flow=qa.ReviewedAnswer(QUESTION,backend,Model([]))
+    flow.fetch({'operation':'search','query':'daily export'})
+    assert backend.requests==1  # discovery never starts the selected-source policy
+    flow.fetch({'operation':'read_source','source_ref':'s1','part':'next'})
+    assert backend.requests==expected
+    assert flow.selected_source_continuations==maximum-1
+    assert calls[1:]==[('chunk',5)]+([('chunk',8)] if maximum==2 else [])
+
+
+def test_selected_source_continuation_obeys_shared_budget_and_retains_first_chunk():
+    client,_,hit,_=bundled_client();hit.update(total_bytes=12,next_start_byte=5)
+    client.request=lambda *a,**k:{'object_id':hit['object_id'],'revision':hit['revision'],'start_byte':5,
+                                 'end_byte':8,'total_bytes':12,'next_start_byte':8,'chunk':'abc'}
+    limits=qa.Limits(service_requests=2)
+    backend=qa.MemoryReads(client,target='source',source_first=True,source_read_chunks=2,limits=limits)
+    flow=qa.ReviewedAnswer(QUESTION,backend,Model([]),limits=limits)
+    flow.fetch({'operation':'search','query':'daily'})
+    with pytest.raises(qa.RetrievalBudgetExceeded) as error:flow.fetch({'operation':'read_source','source_ref':'s1','part':'next'})
+    assert backend.requests==2 and flow.selected_source_continuations==0
+    assert error.value.unexecuted_request['start_byte']==8
+    assert any(x['hit'].get('snippet')=='abc' for x in flow.span_refs.values())
+
+
+@pytest.mark.parametrize('count,truncated,expected',[(1,False,3),(2,False,2),(1,True,2)])
+def test_selected_link_acquires_only_unique_untruncated_source_continuations(count,truncated,expected):
+    flow=prepared();flow.backend.source_read_chunks=2;flow.link_refs={'l1':'rules/export.md'}
+    hit={'object_id':'export','revision':'r','title':'rules/export.md','snippet':'first','start_byte':0,
+         'end_byte':5,'total_bytes':10,'next_start_byte':5,'content_scope':'object_chunk'}
+    flow.backend.responses += [{'method':'exact','truncated':truncated,'results':[hit]*count},
+                               {'results':[{**hit,'start_byte':5,'end_byte':10,'next_start_byte':None,'snippet':' last'}]}]
+    flow.fetch({'operation':'follow_link','link_ref':'l1'})
+    assert flow.backend.requests==expected
+
+
+@pytest.mark.parametrize('value',[0,-1,True,1.5,9])
+def test_selected_source_chunk_limit_is_explicit_and_bounded(value):
+    client,_,_,_=bundled_client()
+    with pytest.raises(ValueError,match='shared request limit'):qa.MemoryReads(client,target='source',source_read_chunks=value)
+
+
+def test_transport_counts_tool_failures_and_elapsed_time_without_copying_error_bodies():
+    model=qa.PiModel({'command':['pi'],'provider':'selected','model':'selected'})
+    result=transport_result()
+    result.stdout=json.dumps({'type':'tool_execution_end','isError':True,'result':{'private_body':'do not copy'}})+'\n'+result.stdout
+    with patch.object(qa.subprocess,'run',return_value=result):model('reader',{'observations':[]},10)
+    assert model.usage[0]['tool_errors']==1 and model.usage[0]['seconds']>=0
+    assert 'private_body' not in qa.encoded(model.usage)
+
+
+def test_selected_chunk_limit_does_not_recursively_start_another_short_tail():
+    client,_,hit,_=bundled_client();hit.update(total_bytes=14,next_start_byte=5)
+    def chunk(*args,**kwargs):
+        start=kwargs['params']['start_byte'];end={5:9,9:12}[start]
+        return {'object_id':hit['object_id'],'revision':hit['revision'],'start_byte':start,'end_byte':end,
+                'total_bytes':14,'next_start_byte':end,'chunk':'a'*(end-start)}
+    client.request=chunk
+    backend=qa.MemoryReads(client,target='source',source_first=True,source_tail_bytes=4,source_read_chunks=2)
+    flow=qa.ReviewedAnswer(QUESTION,backend,Model([]))
+    flow.fetch({'operation':'search','query':'daily'})
+    flow.fetch({'operation':'read_source','source_ref':'s1','part':'next'})
+    assert backend.requests==3 and flow.automatic_source_tails==0
+    assert max(h['hit'].get('end_byte',0) for h in flow.span_refs.values())==12
+
+
+def test_selected_continuation_rejects_a_changed_revision_after_the_first_chunk():
+    client,_,hit,_=bundled_client();hit.update(total_bytes=14,next_start_byte=5)
+    def chunk(*args,**kwargs):
+        start=kwargs['params']['start_byte']
+        return {'object_id':hit['object_id'],'revision':hit['revision'] if start==5 else 'changed',
+                'start_byte':start,'end_byte':start+3,'total_bytes':14,'next_start_byte':start+3,'chunk':'abc'}
+    client.request=chunk
+    backend=qa.MemoryReads(client,target='source',source_first=True,source_read_chunks=2)
+    flow=qa.ReviewedAnswer(QUESTION,backend,Model([]))
+    flow.fetch({'operation':'search','query':'daily'})
+    with pytest.raises(ValueError,match='revision/identity'):flow.fetch({'operation':'read_source','source_ref':'s1','part':'next'})
+    assert backend.requests==3 and len(flow.evidence)==3
+    assert all(s['hit']['revision']==hit['revision'] for s in flow.span_refs.values())
+
+
+def test_first_opened_candidate_does_not_consume_its_next_block_automatically():
+    flow=prepared();flow.backend.source_read_chunks=2
+    flow.backend.responses.append({'results':[{'object_id':'object','revision':'revision','snippet':'first',
+        'content_scope':'object_chunk','start_byte':0,'end_byte':5,'total_bytes':30,'next_start_byte':5}]})
+    flow.fetch({'operation':'read_source','source_ref':'s1','part':'start'})
+    assert flow.backend.requests==2 and flow.selected_source_continuations==0
+    assert flow.trace[-1]['request']['start_byte']==0
+
+
+def test_explicit_title_index_revision_avoids_per_task_config_discovery_without_a_fallback():
+    client,calls=read_client()
+    revision='22222222-2222-4222-8222-222222222222'
+    client.config['title_index_config_revisions']={client.library(None):revision}
+    def title_lookup(title,**kwargs):
+        calls.append(kwargs)
+        return {'method':'exact','truncated':False,'results':[]}
+    client.lookup_title=title_lookup
+    backend=qa.MemoryReads(client,target='source',allow_title_lookup=True)
+    backend.link_targets.add('rules/export.md')
+    backend.read({'operation':'lookup_title','title':'rules/export.md'})
+    assert backend.requests==1 and calls==[{'library':backend.library,'target':'source','index_revision':revision}]
+    assert backend.local_config()['title_index_config_revision']==revision
+    def stale(*args,**kwargs):raise qa.MemoryError('stale index configuration',status=409)
+    client.lookup_title=stale
+    with pytest.raises(qa.MemoryError):backend.read({'operation':'lookup_title','title':'rules/export.md'})
+    assert backend.requests==2  # no config rediscovery, source fetch or method fallback
+
+
+@pytest.mark.parametrize('pins',[[],{'unselected-library':'22222222-2222-4222-8222-222222222222'}])
+def test_explicit_title_index_revision_cannot_select_a_different_library(pins):
+    client,_=read_client();client.config['title_index_config_revisions']=pins
+    with pytest.raises(ValueError,match='selected read libraries'):qa.MemoryReads(client,target='source')
